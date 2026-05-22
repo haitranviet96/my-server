@@ -55,10 +55,38 @@
 
   # Network bridge for VMs
   networking.useNetworkd = true;
-  networking.bridges.br0.interfaces = [ "enp3s0" ];
-  networking.interfaces.br0 = {
-    useDHCP = true;
-    macAddress = "9c:6b:00:e5:98:0a";
+  networking.useDHCP = false;
+
+  systemd.network = {
+    # 1. Interface Renaming & Link Policies
+    links = {
+      "10-lan0" = {
+        matchConfig.Path = "pci-0000:07:00.0";
+        linkConfig.Name = "lan0";
+      };
+      "10-br0" = {
+        matchConfig.OriginalName = "br0";
+        linkConfig.MACAddressPolicy = "none"; # Inherit MAC from lan0
+      };
+    };
+
+    # 2. Virtual Device Creation
+    netdevs."10-br0".netdevConfig = {
+      Name = "br0";
+      Kind = "bridge";
+      MACAddress = "none"; # Inherit MAC from lan0
+    };
+
+    # 3. Network Bindings
+    networks = {
+      "10-lan0" = {
+        matchConfig.Name = "lan0";
+        networkConfig.Bridge = "br0";
+      };
+      "20-br0" = {
+        matchConfig.Name = "br0";
+        networkConfig.DHCP = "yes";
+      };
+    };
   };
-  networking.interfaces.enp3s0.useDHCP = false;
 }

@@ -1,4 +1,5 @@
 name: Deploy to My Server
+description: 'Docker Compose deployment'
 
 inputs:
   servicePath:

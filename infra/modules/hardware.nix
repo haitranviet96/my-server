@@ -1,4 +1,4 @@
-# Hardware configuration: AMD, graphics, boot, kernel
+# Hardware configuration: Intel graphics, boot, kernel
 {
   config,
   pkgs,
@@ -6,19 +6,26 @@
   ...
 }:
 {
-  # AMD drivers
-  services.xserver.videoDrivers = [ "amdgpu" ];
-
-  hardware.amdgpu = {
-    initrd.enable = true;
-    opencl.enable = true;
+  hardware.graphics = {
+    enable = true;
+    extraPackages = with pkgs; [
+      intel-media-driver # QuickSync / VAAPI (iHD)
+      intel-compute-runtime # OpenCL (essential for Arc)
+      vpl-gpu-rt # oneVPL runtime (Video Processing Library)
+    ];
   };
 
-  # For AMD iGPU
+  # Set default VA-API driver to iHD (Intel Media Driver)
+  environment.variables.LIBVA_DRIVER_NAME = "iHD";
+
+  # For Intel firmware
   hardware.enableRedistributableFirmware = true;
 
   # Console-only system (no GUI)
   services.xserver.enable = false;
+
+  # Use the latest kernel for better Intel Arc support
+  boot.kernelPackages = pkgs.linuxPackages_latest;
 
   # UEFI Bootloader
   boot.loader.systemd-boot.enable = true;

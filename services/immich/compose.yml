@@ -15,12 +15,15 @@ services:
     image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
     extends:
       file: hwaccel.transcoding.yml
-      service: vaapi # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
+      service: quicksync # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
     volumes:
       # Do not edit the next line. If you want to change the media storage location on your system, edit the value of UPLOAD_LOCATION in the .env file
       - ${UPLOAD_LOCATION}:/data
       - /etc/localtime:/etc/localtime:ro
       - /media/Data/@archived/Data/Pictures:/home/user/pictures
+    group_add:
+      - "26"   # video
+      - "303"  # render
     env_file:
       - ../docker.env
       - config.env
@@ -42,13 +45,20 @@ services:
     container_name: immich_machine_learning
     # For hardware acceleration, add one of -[armnn, cuda, rocm, openvino, rknn] to the image tag.
     # Example tag: ${IMMICH_VERSION:-release}-cuda
-    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}
+    image: ghcr.io/immich-app/immich-machine-learning:${IMMICH_VERSION:-release}-openvino
     extends:
       file: hwaccel.ml.yml
-      service: cpu
-    user: 1000:100
+      service: openvino
+    group_add:
+      - "26"   # video
+      - "303"  # render
     volumes:
       - /home/haitv/.cache/immich:/cache
+    # environment:
+    #   # Spawns multiple independent model workers inside the container to feed your Arc GPU
+    #   MACHINE_LEARNING_WORKERS: "2"
+    #   # Allows parallel processing operations inside OpenVINO for each task
+    #   MACHINE_LEARNING_MODEL_INTER_OP_THREADS: "2"
     env_file:
       - path: .local.env
         required: false

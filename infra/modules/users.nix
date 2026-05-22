@@ -15,6 +15,8 @@
       "networkmanager"
       "libvirtd"
       "docker"
+      "video"
+      "render"
     ];
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB2+OS6UOfiyAeJNyAvFvPLbVhcjeSTHni08+9O0vTjy nixos-vm"

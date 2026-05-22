@@ -48,7 +48,10 @@
               ];
             };
 
-            zramSwap.enable = true;
+            zramSwap = {
+              enable = true;
+              memoryPercent = 125;
+            };
 
             boot.kernel.sysctl = {
               "vm.swappiness" = 100;

@@ -15,7 +15,7 @@
     dua
     tailscale
     nixfmt
-    btop-rocm
+    btop
     gnupg
     sops
     age
@@ -44,10 +44,10 @@
     s-tui # power management
     powertop # power management
     linuxPackages.turbostat # power management
-    rocmPackages.rocm-smi
-    rocmPackages.rocminfo
-    amdgpu_top
-    nvtopPackages.amd
+    stress-ng
+    intel-gpu-tools
+    libva-utils
+    nvtopPackages.intel
     clinfo
   ];
 

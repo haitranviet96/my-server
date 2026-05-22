@@ -34,6 +34,7 @@ echo "=================================="
 
 # Find latest snapshots
 LATEST_HOME=$(ls -1d /home/.snapshots/home.* 2>/dev/null | sort -r | head -1)
+LATEST_VAR=$(ls -1d /var/.snapshots/var.* 2>/dev/null | sort -r | head -1)
 LATEST_ARCHIVED=$(ls -1d /media/Data/.snapshots/archived.* 2>/dev/null | sort -r | head -1)
 LATEST_MYDATA=$(ls -1d /media/Data/.snapshots/mydata.* 2>/dev/null | sort -r | head -1)
 
@@ -43,12 +44,32 @@ if [ -n "$LATEST_HOME" ]; then
   echo "Syncing home from snapshot: $LATEST_HOME"
   $RCLONE sync "$LATEST_HOME/haitv" $DRIVE:backups/haitv \
     $RCLONE_OPTS \
-    --exclude ".docker/**" \
-    --exclude ".dotnet/**" \
     --exclude ".cache/**" \
-    --exclude ".local/share/Trash/**"
+    --exclude ".local/share/Trash/**" \
+    --exclude "vms/**" \
+    --exclude ".vscode-server/**" \
+    --exclude ".cursor-server/**" \
+    --exclude ".local/share/pnpm/**" \
+    --exclude "rocblas_extract/**" \
+    --exclude "*.pkg.tar.zst" \
+    --exclude ".docker/**" \
+    --exclude ".dotnet/**"
 else
   echo "WARNING: No home snapshot found, skipping"
+fi
+
+# Sync var directory from latest snapshot
+if [ -n "$LATEST_VAR" ]; then
+  echo ""
+  echo "Syncing var from snapshot: $LATEST_VAR"
+  $RCLONE sync "$LATEST_VAR" $DRIVE:backups/var \
+    $RCLONE_OPTS \
+    --exclude "cache/**" \
+    --exclude "tmp/**" \
+    --exclude "lib/docker/**" \
+    --exclude "lib/libvirt/**"
+else
+  echo "WARNING: No var snapshot found, skipping"
 fi
 
 # Sync data archived folder from latest snapshot
