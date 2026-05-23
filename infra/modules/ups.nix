@@ -5,6 +5,9 @@
 }:
 
 {
+  # Define the nut group explicitly so sops-nix can find it during activation
+  users.groups.nut = { };
+
   power.ups = {
     enable = true;
     mode = "standalone";
@@ -28,13 +31,13 @@
 
     upsmon.monitor.cyberpower = {
       user = "upsmon";
-      passwordFile = "/etc/nixos/secrets/ups-password.txt";
+      passwordFile = config.sops.secrets.ups_password.path;
       system = "cyberpower@localhost";
       type = "master";
     };
 
     users.upsmon = {
-      passwordFile = "/etc/nixos/secrets/ups-password.txt";
+      passwordFile = config.sops.secrets.ups_password.path;
       upsmon = "primary";
     };
   };

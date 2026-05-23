@@ -65,16 +65,6 @@
     pinentryPackage = pkgs.pinentry-curses; # For headless server
   };
 
-  # sops-nix configuration
-  sops = {
-    defaultSopsFile = ../secrets.yaml;
-    secrets.git_user_config = {
-      # This secret will be written to /run/secrets/git_user_config
-      # and included in the git config
-      mode = "0444";
-    };
-  };
-
   # Git configuration
   programs.git = {
     enable = true;

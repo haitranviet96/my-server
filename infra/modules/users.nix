@@ -9,7 +9,7 @@
   # Main user
   users.users.haitv = {
     isNormalUser = true;
-    hashedPassword = "$6$wV.gZ4G6JUE3gikF$OioZi5wbTtZeR31NDgwzqoKC1sAho5qJxttuUE82u/0EBiN9WoBedbMehGPt/kvkzd9lIuHKhgLd0022wBjOJ0";
+     hashedPasswordFile = config.sops.secrets.haitv_password.path;
     extraGroups = [
       "wheel"
       "networkmanager"
@@ -40,11 +40,6 @@
     extraGroups = [ "docker" ];
   };
   users.groups.github-runner = { };
-
-  # Ensure github-runner token is persisted
-  systemd.tmpfiles.rules = [
-    "f /var/lib/github-runner/token 0600 github-runner github-runner - "
-  ];
 
   # Deploy user for remote nixos-rebuild via SSH
   users.users.deploy = {

@@ -28,6 +28,7 @@
 
           # Secrets management
           sops-nix.nixosModules.sops
+          ./modules/secrets.nix
 
           # System modules
           ./modules/hardware.nix

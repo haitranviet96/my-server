@@ -20,7 +20,7 @@
               value = {
                 enable = true;
                 url = "https://github.com/haitranviet96/my-server";
-                tokenFile = "/var/lib/github-runner/token";
+                tokenFile = config.sops.secrets.github_runner_token.path;
                 ephemeral = true;
                 replace = true;
                 name = "nixos-${runnerName}";
