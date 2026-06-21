@@ -1,0 +1,42 @@
+services:
+  intel:
+    image: ghcr.io/blakeblackshear/frigate:stable
+    devices:
+      - /dev/dri:/dev/dri # Intel QuickSync / VAAPI
+    cap_add:
+      - CAP_PERFMON 
+    environment:
+      LIBVA_DRIVER_NAME: iHD
+
+  amd:
+    image: ghcr.io/garymathews/frigate:latest-rocm-7.2.3
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128 # Required for hardware rendering & transcoding (VA-API)
+      - /dev/kfd:/dev/kfd # Required for ROCm compute (e.g., machine learning, Ollama)
+    environment:
+      - HSA_OVERRIDE_GFX_VERSION=9.0.0
+      - HSA_XNACK=0 # specify for gfx90c
+      # Critical for GCN5 APUs to stop memory management crashes
+      - HSA_USE_SVM=0
+      # --- THE MEMORY SAVER TRICKS ---
+      # Disable direct memory access restrictions to allow host memory fallback
+      - HSA_ENABLE_SDMA=0
+      # Force host-to-device memory coherence so APU compute can safely use system RAM chunks
+      - HIP_HOST_COHERENT=1
+      # Prevent ONNX Runtime from aggressively pre-allocating massive memory arenas
+      - ORT_TENSORRT_ENGINE_CACHE_ENABLE=0
+
+  nvidia:
+    image: ghcr.io/blakeblackshear/frigate:stable-tensorrt
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: cdi
+              device_ids:
+                - nvidia.com/gpu=all
+              capabilities:
+                - gpu
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility,video

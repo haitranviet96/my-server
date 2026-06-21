@@ -4,12 +4,10 @@ services:
     container_name: frigate
     restart: unless-stopped
     stop_grace_period: 30s # allow enough time to shut down the various services
-    image: ghcr.io/blakeblackshear/frigate:stable
 
-    devices:
-      -  /dev/dri:/dev/dri
-    cap_add:
-      - CAP_PERFMON 
+    extends:
+      file: hwaccel.yml
+      service: amd # Options: intel, amd, nvidia
 
     shm_size: "256mb"
 
