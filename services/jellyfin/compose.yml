@@ -2,20 +2,28 @@ name: multimedia
 
 services:
   jellyfin:
+    # image: lscr.io/linuxserver/jellyfin:latest
     image: jellyfin/jellyfin:latest
     container_name: jellyfin
     env_file:
       - ../docker.env
+    # environment:
+    #   - DOCKER_MODS=linuxserver/mods:jellyfin-opencl-amd
     group_add:
       - "303" # render
       - "26" # video
     devices:
       - /dev/dri:/dev/dri
+      - /dev/kfd:/dev/kfd
     volumes:
       - /home/haitv/.config/jellyfin:/config
+      # - /home/haitv/.config/jellyfin/config:/config
+      # - /home/haitv/.config/jellyfin/data:/config/data
+      # - /home/haitv/.config/jellyfin/log:/config/log
+      # - /home/haitv/.config/jellyfin/cache:/config/cache
       - /media/Data/@media/media:/media
       - /home/haitv/.cache/jellyfin:/cache
-    restart: 'unless-stopped'
+    restart: unless-stopped
     networks:
       - multimedia
 
