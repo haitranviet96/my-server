@@ -39,10 +39,26 @@ class HomePlan(unittest.TestCase):
         self.assertEqual(select(self.root, changes), (["frigate", "seerr", "caddy"], True))
         self.assertEqual(select(self.root, {"infra/modules/hardware.nix"}), ([], True))
 
+    def test_renovate_stays_on_hosted_main(self):
+        workflow = (self.root / ".github/workflows/renovate.yml").read_text()
+        triggers = workflow.split("\non:\n")[1].split("\npermissions:")[0]
+        self.assertEqual([line.strip() for line in triggers.splitlines()
+                          if line.startswith("  ") and not line.startswith("   ")],
+                         ["schedule:", "workflow_dispatch:"])
+        for required in ("github.ref == 'refs/heads/main'", "runs-on: ubuntu-latest",
+                         "vars.RENOVATE_ENABLED == 'true'", "default: true",
+                         "inputs.dry_run && 'full'", "persist-credentials: false",
+                         "RENOVATE_REPOSITORIES: ${{ github.repository }}",
+                         "RENOVATE_TOKEN: ${{ steps.app.outputs.token }}"):
+            self.assertIn(required, workflow)
+        for forbidden in ("self-hosted", "contents: write", "secrets.GITHUB_TOKEN",
+                          "SOPS_AGE_KEY", "scripts/deploy/"):
+            self.assertNotIn(forbidden, workflow)
+
     def test_only_approved_pushes_deploy_on_home(self):
         folder = self.root / ".github/workflows"
         self.assertEqual({path.name for path in folder.iterdir()
-                          if path.suffix in {".yml", ".yaml"}}, {"validate.yml", "deploy.yml"})
+                          if path.suffix in {".yml", ".yaml"}}, {"validate.yml", "deploy.yml", "renovate.yml"})
         validation = (folder / "validate.yml").read_text()
         self.assertIn("  pull_request:", validation)
         self.assertIn("runs-on: ubuntu-latest", validation)
