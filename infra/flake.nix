@@ -3,7 +3,7 @@
   description = "My Dinh DC";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable"; # pinned channel
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     disko.url = "github:nix-community/disko";
     sops-nix = {
       url = "github:Mic92/sops-nix";
@@ -13,6 +13,7 @@
 
   outputs =
     {
+      self,
       nixpkgs,
       disko,
       sops-nix,
@@ -39,9 +40,12 @@
           ./modules/virtualization.nix
           ./modules/github-runners.nix
           ./modules/programs.nix
+          ./modules/alert.nix
 
           # Base system configuration
           {
+            nixpkgs.config.allowUnfree = true;
+
             nix.settings = {
               experimental-features = [
                 "nix-command"
@@ -62,7 +66,7 @@
             time.timeZone = "Asia/Bangkok";
 
             # System state version
-            system.stateVersion = "25.11";
+            system.stateVersion = "26.11";
 
             # housekeeping
             nix.gc = {

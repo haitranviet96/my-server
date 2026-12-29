@@ -39,7 +39,6 @@ SSH_CONFIG_HOST=""
 USE_SSH_CONFIG=false
 FLAKE_CONFIG="myserver"
 NIXOS_USERNAME="haitv"
-GITHUB_PAT=""
 COPY_HOME=false
 OLD_HOME_DEVICE=""
 OLD_HOME_BTRFS_MOUNT="/mnt/old_btrfs"  # Internal mount point for old btrfs disk
@@ -61,7 +60,6 @@ OPTIONS:
   -k, --key       SSH private key path (default: auto-detect or from SSH config)
   -f, --flake     Flake configuration name (default: myserver)
   --nixos-user    NixOS username (default: haitv)
-  --github-pat    GitHub Personal Access Token (will be saved to /var/lib/github-runner/token)
   --copy-home     Copy existing home folder from old btrfs @home subvolume
   --old-home-device  Device with old btrfs disk (e.g., /dev/sdb1)
   -h, --help      Show this help message
@@ -71,7 +69,6 @@ EXAMPLES:
   $0 192.168.1.100              # Auto-detect key or prompt for setup
   $0 -k ~/.ssh/custom_key 192.168.1.100
   $0 -u installer -d /dev/sda myserver
-  $0 --github-pat "ghp_xxx" myserver
   $0 --copy-home --old-home-device /dev/sdb1 myserver
   $0 --nixos-user myuser myserver-host
 
@@ -114,10 +111,6 @@ parse_args() {
                 NIXOS_USERNAME="$2"
                 shift 2
                 ;;
-            --github-pat)
-                GITHUB_PAT="$2"
-                shift 2
-                ;;
             --copy-home)
                 COPY_HOME=true
                 shift
@@ -152,58 +145,6 @@ parse_args() {
         usage
         exit 1
     fi
-}
-
-# === Search for files in multiple locations ===
-search_file_in_locations() {
-    local file_name="$1"
-    local search_locations=(
-        "$(pwd)/$file_name"                    # Current folder
-        "$HOME/$file_name"                     # Current home
-    )
-    
-    for location in "${search_locations[@]}"; do
-        if [[ -f "$location" ]]; then
-            echo "$location"
-            return 0
-        fi
-    done
-    
-    return 1
-}
-
-# === Check GitHub PAT file ===
-check_github_pat() {
-    log_info "Checking for GitHub PAT file..."
-    
-    # If already provided via command line, use it
-    if [[ -n "$GITHUB_PAT" ]]; then
-        log_success "GitHub PAT provided via command line"
-        return 0
-    fi
-    
-    # Search for gh_pat file in common locations
-    local pat_file
-    pat_file=$(search_file_in_locations "gh_pat")
-    
-    if [[ -n "$pat_file" ]]; then
-        log_success "Found GitHub PAT file at: $pat_file"
-        GITHUB_PAT=$(cat "$pat_file")
-        if [[ -z "$GITHUB_PAT" ]]; then
-            log_error "GitHub PAT file is empty: $pat_file"
-            return 1
-        fi
-        return 0
-    fi
-    
-    # Not found in any location
-    log_error "GitHub PAT file not found in:"
-    log_error "  - Current folder: ./gh_pat"
-    log_error "  - Home folder: $HOME/gh_pat"
-    log_error ""
-    log_error "Please create the file with your GitHub PAT and try again."
-    log_error "Usage: echo 'ghp_xxx' > ./gh_pat or echo 'ghp_xxx' > ~/$HOME/gh_pat"
-    return 1
 }
 
 # === Prompt for required configuration ===
@@ -396,11 +337,6 @@ validate_prerequisites() {
         exit 1
     fi
 
-    # Check for GitHub PAT file
-    if ! check_github_pat; then
-        exit 1
-    fi
-
     # Detect SSH configuration
     if ! detect_ssh_config "$TARGET_HOST"; then
         log_info "No SSH config entry found for '$TARGET_HOST'"
@@ -559,64 +495,6 @@ EOF
     log_success "Remote system prepared"
 }
 
-# === Setup GitHub PAT on newly installed system ===
-setup_secrets_post_install() {
-    log_info "Setting up GitHub PAT and GPG key on newly installed system..."
-    
-    # Use the NEW NixOS credentials (after installation), not the live CD credentials
-    local ssh_cmd
-    if [[ "$USE_SSH_CONFIG" == "true" ]]; then
-        ssh_cmd="ssh $SSH_CONFIG_HOST"
-    else
-        local ssh_opts="-o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-        if [[ -n "$SSH_KEY_PATH" && -f "$SSH_KEY_PATH" ]]; then
-            ssh_opts="$ssh_opts -i $SSH_KEY_PATH"
-        fi
-        # Use NIXOS_USERNAME for the newly installed system
-        ssh_cmd="ssh $ssh_opts $NIXOS_USERNAME@$TARGET_HOST"
-    fi
-    
-    log_info "Connecting as: $NIXOS_USERNAME@$TARGET_HOST"
-    
-    # Create github-runner directory
-    $ssh_cmd "sudo mkdir -p /var/lib/github-runner && sudo chmod 700 /var/lib/github-runner" || true
-    
-    # Create GitHub PAT file on the new system
-    log_info "Creating GitHub PAT on newly installed system..."
-    if $ssh_cmd "echo '$GITHUB_PAT' | sudo tee /var/lib/github-runner/token > /dev/null"; then
-        log_success "GitHub PAT created on new system successfully"
-    else
-        log_error "Failed to create GitHub PAT on new system"
-        return 1
-    fi
-
-    # Set proper permissions on remote secrets
-    $ssh_cmd "sudo chmod 600 /var/lib/github-runner/token" || true
-
-    log_success "GitHub PAT configured on newly installed system at /var/lib/github-runner/token"
-    
-    # Export GPG key for SOPS decryption on GitHub runners
-    log_info "Exporting GPG key for GitHub runners (SOPS)..."
-    
-    GPG_KEY_NAME="DC_ENCODE"
-    
-    $ssh_cmd bash -s "$GPG_KEY_NAME" << 'EOF'
-        GPG_KEY_NAME="$1"
-        OUTPUT_FILE="/var/lib/github-runner/gpg-key.b64"
-        
-        # Export the GPG key by name
-        if gpg --export-secret-key --armor "$GPG_KEY_NAME" | base64 -w0 > "$OUTPUT_FILE" 2>/dev/null; then
-            sudo chmod 600 "$OUTPUT_FILE"
-            sudo chown github-runner:github-runner "$OUTPUT_FILE" 2>/dev/null || true
-            echo "✓ GPG key (DC_ENCODE) exported successfully"
-        else
-            echo "Warning: Could not export GPG key from host"
-            exit 0  # Continue anyway, as key might not exist on this system
-        fi
-EOF
-    
-    log_success "GPG key (DC_ENCODE) setup completed"
-}
 copy_home_folder() {
     if [[ "$COPY_HOME" != "true" ]]; then
         log_info "Skipping home folder copy (not requested)"
@@ -849,7 +727,6 @@ Configuration:
   Target Disk:     $TARGET_DISK
   Flake Config:    $FLAKE_CONFIG
   NixOS User:      $NIXOS_USERNAME
-  GitHub PAT:      <hidden>
   Copy Home:       $COPY_HOME
   Old Home Device: ${OLD_HOME_DEVICE:-N/A}
 
@@ -881,17 +758,11 @@ EOF
     prepare_remote_system
     install_nixos || exit 1
     verify_installation
-    setup_secrets_post_install || exit 1
     copy_home_folder || exit 1
     cleanup
 
     log_success "Remote NixOS installation completed!"
-    log_info "Your NixOS system is now ready with SSH access enabled"
-    log_info "GitHub PAT has been saved to: /var/lib/github-runner/token"
-    log_info "GPG key has been saved to: /var/lib/github-runner/gpg-key.b64"
-    log_info ""
-    log_info "GitHub runners will automatically use the GPG key from /var/lib/github-runner/gpg-key.b64"
-    log_info "No GitHub Secrets needed!"
+    log_info "Verify sops-nix activation and runner registration before deploying services."
 }
 
 # === Signal handlers ===

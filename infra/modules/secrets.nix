@@ -30,6 +30,18 @@
       haitv_password = {
         neededForUsers = true;
       };
+
+      # /run/secrets/telegram_bot_token
+      telegram_bot_token = {
+        owner = "root";
+        mode = "0440";
+      };
+
+      # /run/secrets/telegram_chat_id
+      telegram_chat_id = {
+        owner = "root";
+        mode = "0440";
+      };
     };
   };
 }
