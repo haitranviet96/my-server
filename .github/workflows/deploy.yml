@@ -1,4 +1,4 @@
-name: Deploy home helpers
+name: Deploy home services
 
 on:
   workflow_dispatch:
@@ -7,6 +7,11 @@ on:
     paths:
       - 'services/flaresolverr/**'
       - 'services/glances/**'
+      - 'services/filebrowser/**'
+      - 'services/scrutiny/**'
+      - 'services/uptime-kuma/**'
+      - 'services/speedtest-tracker/**'
+      - 'services/docker.env'
 
 permissions:
   contents: read
@@ -53,7 +58,7 @@ jobs:
       - id: select
         env:
           BEFORE: ${{ github.event.before }}
-        run: python3 scripts/deploy/plan.py --before "$BEFORE" --helpers-only >> "$GITHUB_OUTPUT"
+        run: python3 scripts/deploy/plan.py --before "$BEFORE" --automatic >> "$GITHUB_OUTPUT"
 
   deploy:
     needs: plan
@@ -64,7 +69,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Deploy changed helpers in order
+      - name: Deploy selected services without secrets
         shell: bash
         env:
           SERVICES: ${{ needs.plan.outputs.services }}
@@ -72,5 +77,16 @@ jobs:
           set -euo pipefail
           read -ra services <<< "$SERVICES"
           for service in "${services[@]}"; do
-            bash scripts/deploy/helpers.sh "$service"
+            case "$service" in
+              flaresolverr|glances) bash scripts/deploy/helpers.sh "$service" ;;
+              filebrowser|scrutiny|uptime-kuma) bash scripts/deploy/monitoring.sh "$service" ;;
+              speedtest-tracker) continue ;;
+              *) exit 1 ;;
+            esac
           done
+      - name: Deploy Speedtest Tracker
+        if: contains(format(' {0} ', needs.plan.outputs.services), ' speedtest-tracker ')
+        shell: bash
+        env:
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+        run: bash scripts/deploy/monitoring.sh speedtest-tracker

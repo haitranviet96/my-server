@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from scripts.deploy.plan import helpers, inventory, select
+from scripts.deploy.plan import automatic, inventory, select
 
 
 class HomePlan(unittest.TestCase):
@@ -39,7 +39,7 @@ class HomePlan(unittest.TestCase):
         self.assertEqual(select(self.root, changes), (["frigate", "caddy"], True))
         self.assertEqual(select(self.root, {"infra/modules/hardware.nix"}), ([], True))
 
-    def test_only_helper_pushes_deploy_on_home(self):
+    def test_only_approved_pushes_deploy_on_home(self):
         folder = self.root / ".github/workflows"
         self.assertEqual({path.name for path in folder.iterdir()
                           if path.suffix in {".yml", ".yaml"}}, {"validate.yml", "deploy.yml"})
@@ -54,23 +54,30 @@ class HomePlan(unittest.TestCase):
         self.assertEqual(triggers.split(), [
             "workflow_dispatch:", "push:", "branches:", "[main]", "paths:",
             "-", "'services/flaresolverr/**'", "-", "'services/glances/**'",
+            "-", "'services/filebrowser/**'", "-", "'services/scrutiny/**'",
+            "-", "'services/uptime-kuma/**'", "-", "'services/speedtest-tracker/**'",
+            "-", "'services/docker.env'",
         ])
         self.assertIn("if: github.event_name == 'push'", workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
-        self.assertIn("--helpers-only", workflow)
+        self.assertIn("--automatic", workflow)
         self.assertNotIn("nixos.sh", workflow)
         self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
         self.assertIn("runs-on: [self-hosted, home, nixos, docker]", workflow)
-        self.assertNotIn("secrets.", workflow)
+        public, speedtest = workflow.split("- name: Deploy Speedtest Tracker")
+        self.assertNotIn("secrets.", public)
+        self.assertIn("secrets.SOPS_AGE_KEY", speedtest)
+        self.assertIn("run: bash scripts/deploy/monitoring.sh speedtest-tracker", speedtest)
         self.assertIn("needs: validate", workflow)
 
-    def test_automatic_targets_are_limited_to_changed_helpers(self):
-        unrelated = {"infra/flake.nix", "services/docker.env", "services/immich/compose.yml",
+    def test_automatic_targets_are_limited_to_approved_services(self):
+        unrelated = {"infra/flake.nix", "services/immich/compose.yml",
                      "services/prowlarr/compose.yml", "scripts/backup/gdrive-sync.sh"}
-        self.assertEqual(helpers(self.root, unrelated), [])
-        for name in ("glances", "flaresolverr"):
-            self.assertEqual(helpers(self.root, unrelated | {f"services/{name}/compose.yml"}), [name])
-        self.assertEqual(helpers(self.root, unrelated | {"services/glances/compose.yml",
+        self.assertEqual(automatic(self.root, unrelated), [])
+        self.assertEqual(automatic(self.root, {"services/docker.env"}), ["scrutiny", "speedtest-tracker"])
+        for name in ("glances", "flaresolverr", "filebrowser", "scrutiny", "uptime-kuma", "speedtest-tracker"):
+            self.assertEqual(automatic(self.root, unrelated | {f"services/{name}/compose.yml"}), [name])
+        self.assertEqual(automatic(self.root, unrelated | {"services/glances/compose.yml",
                                                         "services/flaresolverr/compose.yml"}),
                          ["flaresolverr", "glances"])
 
