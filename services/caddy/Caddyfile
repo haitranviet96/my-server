@@ -1,6 +1,4 @@
 {
-	admin 0.0.0.0:2019
-
 	acme_dns cloudflare {$CLOUDFLARE_API_TOKEN}
 
 	dynamic_dns {
@@ -22,6 +20,32 @@
 	header -Server
 	tls {
 		dns cloudflare {$CLOUDFLARE_API_TOKEN}
+	}
+}
+
+# Only tailnet.yml publishes this listener, on the home Tailscale address.
+# The VPS terminates TLS. Never forward arbitrary subdomains to the main map.
+:9080 {
+	@photos host image.haivita.top
+	@media host jellyfin.haivita.top
+	@requests host seerr.haivita.top
+	handle @photos {
+		reverse_proxy immich_server:2283 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle @media {
+		reverse_proxy jellyfin:8096 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle @requests {
+		reverse_proxy seerr:5055 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle {
+		respond 404
 	}
 }
 
@@ -71,10 +95,9 @@ frigate.haivita.top {
 *.haivita.top, haivita.top {
 	import cloudflare_site
 
-	# Root domain logic
 	@root host haivita.top
 	handle @root {
-		reverse_proxy homepage:3000
+		respond 404
 	}
 
 	# Subdomain mapping logic
@@ -82,20 +105,20 @@ frigate.haivita.top {
 	handle @sub {
 		map {host} {upstream} {
 			speed.haivita.top speedtest-tracker:80
-			blog.haivita.top ghost:2368
+			# blog.haivita.top ghost:2368
 			file.haivita.top filebrowser:8080
 			image.haivita.top immich_server:2283
 			jellyfin.haivita.top jellyfin:8096
 			radarr.haivita.top radarr:7878
 			sonarr.haivita.top sonarr:8989
 			bazarr.haivita.top bazarr:6767
-			jellyseerr.haivita.top jellyseerr:5055
+			seerr.haivita.top seerr:5055
 			prowlarr.haivita.top prowlarr:9696
 			qbit.haivita.top qbittorrent:8080
 			up.haivita.top uptime-kuma:3001
 			portainer.haivita.top portainer:9000
-			wud.haivita.top wud:3000
 			home.haivita.top 192.168.1.144:8123
+			default ""
 		}
 
 		@has_upstream expression `{upstream} != ""`

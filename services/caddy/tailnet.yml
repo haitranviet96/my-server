@@ -1,0 +1,5 @@
+# Add only for the VPS migration. Bind on the home Tailscale address.
+services:
+  caddy:
+    ports:
+      - "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}:9080:9080"

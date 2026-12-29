@@ -78,6 +78,12 @@ for file in services/*/compose.yml services/*/docker-compose*.yml; do
   docker compose --env-file /dev/null -f "$file" config --quiet --no-env-resolution
 done
 
+# The optional tailnet overlay must never add a wildcard host binding.
+docker compose --env-file /dev/null -f services/caddy/compose.yml \
+  -f services/caddy/tailnet.yml config --format json --no-env-resolution |
+  jq -e '[.services.caddy.ports[] | select(.target == 9080)] |
+    length == 1 and .[0].host_ip == "100.64.0.1" and .[0].published == "9080"' >/dev/null
+
 if [[ -d tests ]]; then
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests
 fi

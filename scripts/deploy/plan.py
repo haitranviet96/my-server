@@ -54,6 +54,11 @@ def protected_checks(root, changes):
     return [name for name in ("immich", "vaultwarden") if name in selected]
 
 
+def gateway_checks(root, changes):
+    selected, _ = select(root, changes)
+    return [name for name in ("seerr", "caddy") if name in selected]
+
+
 def automatic(root, changes):
     selected, _ = select(root, changes)
     allowed = (
@@ -82,6 +87,7 @@ if __name__ == "__main__":
         changed = set(diff.decode().split("\0"))
     if args.automatic:
         selected, rebuild = automatic(Path.cwd(), changed), False
+        print("gateway=" + " ".join(gateway_checks(Path.cwd(), changed)))
         print("protected=" + " ".join(protected_checks(Path.cwd(), changed)))
         print("video=" + " ".join(video_checks(Path.cwd(), changed)))
     else:
