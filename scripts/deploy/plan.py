@@ -44,10 +44,17 @@ def select(root, changes, requested=""):
     return services, rebuild
 
 
+def helpers(root, changes):
+    selected, _ = select(root, changes)
+    return [name for name in ("flaresolverr", "glances") if name in selected]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--before")
-    parser.add_argument("--service")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--service")
+    mode.add_argument("--helpers-only", action="store_true")
     args = parser.parse_args()
     changed = set()
     if not args.service:
@@ -59,6 +66,9 @@ if __name__ == "__main__":
             ["git", "diff", "--no-renames", "--name-only", "-z", args.before, "HEAD", "--"]
         )
         changed = set(diff.decode().split("\0"))
-    selected, rebuild = select(Path.cwd(), changed, args.service)
+    if args.helpers_only:
+        selected, rebuild = helpers(Path.cwd(), changed), False
+    else:
+        selected, rebuild = select(Path.cwd(), changed, args.service)
     print("services=" + " ".join(selected))
     print("rebuild=" + str(rebuild).lower())
