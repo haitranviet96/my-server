@@ -62,6 +62,12 @@ class HomePlan(unittest.TestCase):
             "-", "'services/jellyfin/**'", "-", "'services/immich/**'",
             "-", "'services/vaultwarden/**'", "-", "'services/seerr/**'",
             "-", "'services/caddy/**'", "-", "'services/docker.env'",
+            "-", "'infra/**/*.nix'",
+            "-", "'infra/**/*.lock'",
+            "-", "'infra/**/*.conf'",
+            "-", "'infra/**/secrets.yaml'",
+            "-", "'!infra/vps/**'",
+            "-", "'scripts/backup/gdrive-sync.sh'",
         ])
         self.assertIn("if: github.event_name == 'push'", workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
@@ -70,10 +76,23 @@ class HomePlan(unittest.TestCase):
         self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
         self.assertIn("runs-on: [self-hosted, home, nixos, docker]", workflow)
         public, speedtest = workflow.split("- name: Deploy Speedtest Tracker")
-        self.assertNotIn("secrets.", public)
+        self.assertNotIn("secrets.", public.split("\njobs:", 1)[1])
         self.assertIn("secrets.SOPS_AGE_KEY", speedtest)
         self.assertIn("run: bash scripts/deploy/monitoring.sh speedtest-tracker", speedtest)
         self.assertIn("needs: validate", workflow)
+
+    def test_host_verification_is_read_only(self):
+        workflow = (self.root / ".github/workflows/deploy.yml").read_text()
+        job = workflow.split("  verify_host:\n")[1].split("  verify_video:")[0]
+        self.assertIn("needs.plan.outputs.verify_host == 'true'", job)
+        self.assertIn("needs.validate.outputs.toplevel", job)
+        for forbidden in ("sudo", "checkout@", "nixos-rebuild", "secrets.", "ssh "):
+            self.assertNotIn(forbidden, job)
+        for path in ("infra/flake.nix", "infra/flake.lock", "infra/secrets.yaml",
+                     "infra/modules/storage/btrbk.conf", "scripts/backup/gdrive-sync.sh"):
+            self.assertEqual(select(self.root, {path}), ([], True))
+            self.assertEqual(automatic(self.root, {path}), [])
+        self.assertEqual(select(self.root, {"infra/vps/test.nix"}), ([], False))
 
     def test_automatic_targets_are_limited_to_approved_services(self):
         unrelated = {"infra/flake.nix", "services/immich/compose.yml",

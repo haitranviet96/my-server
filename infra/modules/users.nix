@@ -9,7 +9,9 @@
   # Main user
   users.users.haitv = {
     isNormalUser = true;
-     hashedPasswordFile = config.sops.secrets.haitv_password.path;
+    uid = 1000;
+    group = "users";
+    hashedPasswordFile = config.sops.secrets.haitv_password.path;
     extraGroups = [
       "wheel"
       "networkmanager"
@@ -44,6 +46,8 @@
   # Deploy user for remote nixos-rebuild via SSH
   users.users.deploy = {
     isNormalUser = true;
+    uid = 1001;
+    group = "users";
     openssh.authorizedKeys.keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFpBpi50Fn48u210u7Fj6otV6CVeV9FoiRaKdkQoqMSv deploy"
     ];

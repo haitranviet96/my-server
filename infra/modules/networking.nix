@@ -14,6 +14,7 @@
       PermitRootLogin = "no";
       KbdInteractiveAuthentication = false;
       PermitEmptyPasswords = false;
+      X11Forwarding = true;
     };
   };
 
@@ -61,7 +62,7 @@
     # 1. Interface Renaming & Link Policies
     links = {
       "10-lan0" = {
-        matchConfig.Path = "pci-0000:07:00.0";
+        matchConfig.Path = "pci-0000:03:00.0";
         linkConfig.Name = "lan0";
       };
       "10-br0" = {

@@ -1,10 +1,26 @@
 # GitHub Actions self-hosted runners
-{ config, pkgs, lib, ... }:
 {
+  config,
+  pkgs,
+  lib,
+  ...
+}:
+{
+  # Older installers left these files outside SOPS. Tighten existing files
+  # without recreating them on a fresh system.
+  systemd.tmpfiles.rules = [
+    # Dynamic runners traverse this parent to reach their private state.
+    # Only root should be able to rename the legacy files or runner links.
+    "z /var/lib/github-runner 0755 root root -"
+    "z /var/lib/github-runner/age-key.txt 0600 root root -"
+    "z /var/lib/github-runner/gpg-key.b64 0600 root root -"
+    "z /var/lib/github-runner/token 0600 root root -"
+  ];
+
   services.github-runners =
     let
-      # Number of runners to create (easily configurable)
-      runnerCount = 3;
+      # The home deployment workflow queues pushes and runs its jobs in order.
+      runnerCount = 1;
 
       # Generate runners dynamically
       generateRunners =
@@ -28,6 +44,7 @@
                 extraLabels = [
                   "nixos"
                   "docker"
+                  "home"
                   "self-hosted"
                   "ephemeral"
                   "instance-${toString i}"
@@ -37,8 +54,10 @@
                   curl
                   docker
                   docker-compose
+                  git
+                  gnutar
                   jq
-                  nodejs_20
+                  nodejs_22
                   gcc
                   gnumake
                   gnupg
@@ -51,11 +70,6 @@
                   SupplementaryGroups = [ "docker" ];
                   Restart = pkgs.lib.mkForce "always";
                   RestartSec = "10s";
-
-                  # Cleanup before each job
-                  ExecStartPre = [
-                    "${pkgs.docker}/bin/docker system prune -f --volumes"
-                  ];
 
                   # Resource limits
                   MemoryMax = "6G";
@@ -71,4 +85,14 @@
         );
     in
     generateRunners runnerCount;
+
+  # Register runners only after Docker has created the shared networks.
+  systemd.services = lib.mapAttrs' (
+    name: _:
+    lib.nameValuePair "github-runner-${name}" {
+      requires = [ "docker-networks.service" ];
+      after = [ "docker-networks.service" ];
+      partOf = [ "docker-networks.service" ];
+    }
+  ) config.services.github-runners;
 }

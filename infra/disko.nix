@@ -13,7 +13,10 @@
             type = "filesystem";
             format = "vfat";
             mountpoint = "/boot";
-            mountOptions = [ "defaults" "umask=0077" ];
+            mountOptions = [
+              "defaults"
+              "umask=0077"
+            ];
           };
         };
         root = {
@@ -25,27 +28,54 @@
             subvolumes = {
               "@" = {
                 mountpoint = "/";
-                mountOptions = [ "subvol=@" "compress=zstd" ];
+                mountOptions = [
+                  "subvol=@"
+                  "compress=zstd"
+                ];
               };
               "@home" = {
                 mountpoint = "/home";
-                mountOptions = [ "subvol=@home" "compress=zstd" ];
+                mountOptions = [
+                  "subvol=@home"
+                  "compress=zstd"
+                ];
+              };
+              "@vms" = {
+                mountpoint = "/var/lib/vms";
+                mountOptions = [
+                  "subvol=@vms"
+                  "nodatacow"
+                  "nofail"
+                ];
+              };
+              "@frigate_cache" = {
+                mountpoint = "/mnt/frigate_cache";
+                mountOptions = [
+                  "subvol=@frigate_cache"
+                  "nodatacow"
+                  "nofail"
+                ];
               };
               "@nix" = {
                 mountpoint = "/nix";
-                mountOptions = [ "subvol=@nix" "compress=zstd" ];
+                mountOptions = [
+                  "subvol=@nix"
+                  "compress=zstd"
+                ];
               };
               "@var" = {
                 mountpoint = "/var";
-                mountOptions = [ "subvol=@var" "compress=zstd" ];
+                mountOptions = [
+                  "subvol=@var"
+                  "compress=zstd"
+                ];
               };
               "@log" = {
                 mountpoint = "/var/log";
-                mountOptions = [ "subvol=@log" "compress=zstd" ];
-              };
-              "@snapshots" = {
-                mountpoint = "/.snapshots";
-                mountOptions = [ "subvol=@snapshots" "compress=zstd" ];
+                mountOptions = [
+                  "subvol=@log"
+                  "compress=zstd"
+                ];
               };
             };
           };

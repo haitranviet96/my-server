@@ -1,57 +1,77 @@
 # Virtualization configuration: Docker, libvirtd
-{ config, pkgs, lib, ... }:
 {
-  # Docker
+  config,
+  lib,
+  pkgs,
+  utils,
+  ...
+}:
+let
+  # Docker restores containers itself using their Compose restart policies.
+  # Check the backing mounts as well as the pools before that can happen.
+  dockerMounts = [
+    "/home"
+    "/var"
+    "/var/lib/vms"
+    "/mnt/disk1/data"
+    "/mnt/disk1/data/archived"
+    "/mnt/disk1/data/mydata"
+    "/mnt/disk1/data/frigate"
+    "/mnt/disk2/data"
+    "/mnt/frigate_cache"
+    "/mnt/data"
+    "/mnt/frigate_media"
+  ];
+  mountUnits = map (path: "${utils.escapeSystemdPath path}.mount") dockerMounts;
+  checkMount =
+    path:
+    let
+      fs = config.fileSystems.${path};
+      subvol = lib.findFirst (lib.hasPrefix "subvol=") "subvol=" fs.options;
+      root = "/" + lib.removePrefix "/" (lib.removePrefix "subvol=" subvol);
+    in
+    ''
+      if ! root=$(${pkgs.util-linux}/bin/findmnt -rn -o FSROOT -O rw -t ${fs.fsType} --mountpoint ${path}) \
+        || [[ "$root" != "${root}" ]]; then
+        echo "Docker requires writable ${fs.fsType} ${root} mounted at ${path}" >&2
+        exit 1
+      fi
+    '';
+in
+{
   virtualisation.docker.enable = true;
 
-  # Docker networks setup
+  # Keep nofail for host recovery, but stop Docker if a required mount disappears.
+  systemd.services.docker = {
+    bindsTo = mountUnits;
+    after = mountUnits;
+    preStart = lib.concatMapStringsSep "\n" checkMount dockerMounts;
+  };
+
+  # NVIDIA Container Toolkit (GPU support in Docker)
+  # Automatically enabled only when host NVIDIA driver is active
+  hardware.nvidia-container-toolkit.enable = config.hardware.nvidia.enabled;
+
   systemd.services.docker-networks = {
-    description = "Create Docker networks";
+    description = "Ensure shared Docker networks exist";
     wantedBy = [ "docker.service" ];
-    after = [ "docker.service" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = ''
-        ${pkgs.docker}/bin/docker network create --driver bridge --ipv6 multimedia || true
-        ${pkgs.docker}/bin/docker network create --driver bridge --ipv6 webserver || true
-        ${pkgs.docker}/bin/docker network create --driver bridge --ipv6 tools || true
-      '';
-    };
-  };
-
-  # Docker autostart - start all containers at boot
-  systemd.services.docker-autostart = {
-    description = "Start all Docker containers at boot";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "docker.service" ];
     requires = [ "docker.service" ];
+    after = [ "docker.service" ];
+    partOf = [ "docker.service" ];
+    path = [ config.virtualisation.docker.package ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${pkgs.bash}/bin/bash -c '${pkgs.docker}/bin/docker start $(${pkgs.docker}/bin/docker ps -aq) || true'";
     };
-  };
-
-  # Docker autostop - stop all containers on shutdown/reboot
-  systemd.services.docker-autostop = {
-    description = "Stop all Docker containers on shutdown or reboot";
-    wantedBy = [
-      "halt.target"
-      "reboot.target"
-      "shutdown.target"
-    ];
-    before = [
-      "shutdown.target"
-      "reboot.target"
-      "halt.target"
-    ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = "${pkgs.coreutils}/bin/true";
-      ExecStop = "${pkgs.bash}/bin/bash -c '${pkgs.docker}/bin/docker stop $(${pkgs.docker}/bin/docker ps -q) || true'";
-    };
+    script = ''
+      set -euo pipefail
+      existing=$(docker network ls --format '{{.Name}}')
+      for network in multimedia webserver tools; do
+        if ! grep -Fxq "$network" <<< "$existing"; then
+          docker network create --driver bridge --ipv6 "$network"
+        fi
+      done
+    '';
   };
 
   # Enable virtualization stack (KVM/QEMU)
