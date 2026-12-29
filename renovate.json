@@ -17,5 +17,45 @@
   "ignoreTests": false,
   "includePaths": [
     "services/**"
+  ],
+  "packageRules": [
+    {
+      "description": "Auto-merge stable flaresolverr minor and patch releases after checks",
+      "matchManagers": [
+        "docker-compose"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/flaresolverr/flaresolverr"
+      ],
+      "matchCurrentValue": "/^v?[1-9][0-9]*\\.[0-9]+\\.[0-9]+$/",
+      "matchNewValue": "/^v?[1-9][0-9]*\\.[0-9]+\\.[0-9]+$/",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "matchFileNames": [
+        "services/flaresolverr/compose.yml"
+      ]
+    },
+    {
+      "description": "Auto-merge stable glances minor and patch releases after checks",
+      "matchManagers": [
+        "docker-compose"
+      ],
+      "matchPackageNames": [
+        "nicolargo/glances"
+      ],
+      "matchCurrentValue": "/^v?[1-9][0-9]*\\.[0-9]+\\.[0-9]+$/",
+      "matchNewValue": "/^v?[1-9][0-9]*\\.[0-9]+\\.[0-9]+$/",
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true,
+      "matchFileNames": [
+        "services/glances/compose.yml"
+      ]
+    }
   ]
 }

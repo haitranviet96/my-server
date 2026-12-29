@@ -1,6 +1,6 @@
 # Container image updates
 
-Renovate opens up to four concurrent pull requests for container images under `services/`. Every merge needs a human decision. The configuration does not install the app or change GitHub settings.
+Renovate opens up to four concurrent pull requests for container images under `services/`. Updates require review except for the narrow helper policy below. The configuration does not install the app or change GitHub settings.
 
 ## Run Renovate with GitHub Actions
 
@@ -28,6 +28,10 @@ Merging can restart workloads listed in `services`. The video, protected and gat
 
 Renovate scans Compose files, hardware profiles, Jellyfin's `transcode.yml` and Dockerfile base images. It skips the Immich server and machine learning image references containing `IMMICH_VERSION`. Review those tags and digests together and keep the encrypted version setting aligned.
 
-## Future helper automation
+## Helper auto-merge
 
-Keep auto-merge off until the required check is enforced and a separate policy change is reviewed. Only FlareSolverr and Glances are candidates for tested minor and patch updates between stable, nonzero-major versions. Glances currently uses a digest with `latest`, so it remains ineligible. Always review major releases, digest-only changes and stateful services manually.
+Renovate may merge a passing patch or minor PR for FlareSolverr or Glances only in that helper’s own Compose file. Both tags must be stable three-part versions with a nonzero major, optionally prefixed with `v`. Glances currently uses `latest` and stays manual. Digest-only changes, initial pins, major releases and stateful applications require review.
+
+Keep `validate` required on `main` without bypass. Renovate checks status on its runs, so a passing PR can wait until a later scan. Merging selects the helper for deployment. The runner saves the previous image and retries it if Compose fails to start a healthy replacement. Review any failed deployment even when rollback succeeds.
+
+To pause automation, disable the schedule and cancel any active run. Remove the helper rules to return to manual review before resuming scans.
