@@ -46,7 +46,10 @@ def select(root, changes, requested=""):
 
 def automatic(root, changes):
     selected, _ = select(root, changes)
-    allowed = ("flaresolverr", "glances", "filebrowser", "scrutiny", "uptime-kuma", "speedtest-tracker")
+    allowed = (
+        "flaresolverr", "glances", "filebrowser", "scrutiny", "uptime-kuma",
+        "prowlarr", "qbittorrent", "radarr", "sonarr", "bazarr", "speedtest-tracker",
+    )
     return [name for name in allowed if name in selected]
 
 

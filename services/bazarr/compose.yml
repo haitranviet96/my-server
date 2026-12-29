@@ -8,10 +8,17 @@ services:
       - ../docker.env
     volumes:
       - /home/haitv/.config/bazarr:/config
-      - /media/Data/@media:/data
+      - type: bind
+        source: /mnt/data/media
+        target: /data/media
+        bind:
+          create_host_path: false
     restart: unless-stopped
     networks:
       - multimedia
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
 
 networks:
   multimedia:

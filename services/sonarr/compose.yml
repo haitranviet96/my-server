@@ -8,7 +8,19 @@ services:
       - ../docker.env
     volumes:
       - /home/haitv/.config/sonarr:/config
-      - /media/Data/@media:/data
+      # Hardlinks require torrents and media to share a single mount.
+      - type: bind
+        source: /mnt/data
+        target: /data
+        bind:
+          create_host_path: false
+    # Hide unrelated directories behind empty, read-only mounts.
+    tmpfs:
+      - /data/archived:ro,size=4096
+      - /data/mydata:ro,size=4096
+      - /data/frigate:ro,size=4096
+      - /data/cache:ro,size=4096
+      - /data/.immich-rollback:ro,size=4096
     restart: unless-stopped
     networks:
       - multimedia

@@ -11,6 +11,11 @@ on:
       - 'services/scrutiny/**'
       - 'services/uptime-kuma/**'
       - 'services/speedtest-tracker/**'
+      - 'services/bazarr/**'
+      - 'services/prowlarr/**'
+      - 'services/qbittorrent/**'
+      - 'services/radarr/**'
+      - 'services/sonarr/**'
       - 'services/docker.env'
 
 permissions:
@@ -64,7 +69,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.services != ''
     runs-on: [self-hosted, home, nixos, docker]
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -80,6 +85,7 @@ jobs:
             case "$service" in
               flaresolverr|glances) bash scripts/deploy/helpers.sh "$service" ;;
               filebrowser|scrutiny|uptime-kuma) bash scripts/deploy/monitoring.sh "$service" ;;
+              bazarr|prowlarr|qbittorrent|radarr|sonarr) bash scripts/deploy/media.sh "$service" ;;
               speedtest-tracker) continue ;;
               *) exit 1 ;;
             esac

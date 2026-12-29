@@ -11,6 +11,9 @@ services:
     restart: unless-stopped
     networks:
       - multimedia
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
 
 networks:
   multimedia:
