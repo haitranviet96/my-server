@@ -26,6 +26,11 @@ services:
       # Prevent ONNX Runtime from aggressively pre-allocating massive memory arenas
       - ORT_TENSORRT_ENGINE_CACHE_ENABLE=0
 
+  openvino:
+    image: ghcr.io/blakeblackshear/frigate:stable
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+
   nvidia:
     image: ghcr.io/blakeblackshear/frigate:stable-tensorrt
     deploy:

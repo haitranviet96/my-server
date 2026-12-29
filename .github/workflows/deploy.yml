@@ -16,6 +16,8 @@ on:
       - 'services/qbittorrent/**'
       - 'services/radarr/**'
       - 'services/sonarr/**'
+      - 'services/frigate/**'
+      - 'services/jellyfin/**'
       - 'services/docker.env'
 
 permissions:
@@ -55,6 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       services: ${{ steps.select.outputs.services }}
+      video: ${{ steps.select.outputs.video }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -64,6 +67,26 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: python3 scripts/deploy/plan.py --before "$BEFORE" --automatic >> "$GITHUB_OUTPUT"
+
+  verify_video:
+    needs: plan
+    if: needs.plan.outputs.video != ''
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check live video services without recreating them
+        shell: bash
+        env:
+          VIDEO: ${{ needs.plan.outputs.video }}
+        run: |
+          set -euo pipefail
+          read -ra services <<< "$VIDEO"
+          for service in "${services[@]}"; do
+            bash scripts/deploy/verify-video.sh "$service"
+          done
 
   deploy:
     needs: plan

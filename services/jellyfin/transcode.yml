@@ -1,0 +1,33 @@
+services:
+
+  nvenc:
+    image: jellyfin/jellyfin:latest
+    environment:
+      # NVIDIA GPU access for hardware transcoding (NVENC/NVDEC)
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
+    devices:
+      # NVIDIA GPU devices
+      - /dev/nvidia0:/dev/nvidia0
+      - /dev/nvidiactl:/dev/nvidiactl
+      - /dev/nvidia-modeset:/dev/nvidia-modeset
+      - /dev/nvidia-uvm:/dev/nvidia-uvm
+      - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
+    # CDI - Container Device Interface (NixOS nvidia-container-toolkit)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: cdi
+              device_ids:
+                - nvidia.com/gpu=all
+              capabilities: [gpu]
+
+  amd:
+    image: lscr.io/linuxserver/jellyfin:latest
+    environment:
+      - DOCKER_MODS=linuxserver/mods:jellyfin-opencl-amd
+    devices:
+      # AMD GPU (OpenCL / VAAPI)
+      - /dev/dri:/dev/dri
+      - /dev/kfd:/dev/kfd
