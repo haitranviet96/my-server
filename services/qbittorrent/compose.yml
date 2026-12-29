@@ -11,7 +11,11 @@ services:
       - TORRENTING_PORT=6881
     volumes:
       - /home/haitv/.config/qbittorrent:/config
-      - /media/Data/@media:/downloads
+      - type: bind
+        source: /mnt/data/torrents
+        target: /downloads/torrents
+        bind:
+          create_host_path: false
     ports:
       - 6881:6881
       - 6881:6881/udp
