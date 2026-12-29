@@ -3,6 +3,10 @@ name: Validate
 on:
   pull_request:
   workflow_call:
+    outputs:
+      toplevel:
+        description: Evaluated NixOS system path
+        value: ${{ jobs.validate.outputs.toplevel }}
 
 permissions:
   contents: read
@@ -11,9 +15,17 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      toplevel: ${{ steps.host.outputs.toplevel }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
       - run: bash scripts/validate.sh
+      - name: Evaluate the expected home system
+        id: host
+        run: |
+          system=$(nix eval --raw --no-write-lock-file ./infra#nixosConfigurations.myserver.config.system.build.toplevel.outPath)
+          [[ "$system" =~ ^/nix/store/[0-9a-z]{32}-nixos-system-[a-zA-Z0-9.+_-]+$ ]]
+          echo "toplevel=$system" >> "$GITHUB_OUTPUT"

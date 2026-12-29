@@ -35,13 +35,16 @@ def select(root, changes, requested=""):
         ).read_text()
         if shared_env or any(path.startswith(folder) for path in changes):
             services.append(name)
-    rebuild = any(
+    return services, host_changed(changes)
+
+
+def host_changed(changes):
+    return any(
         (path.startswith("infra/") and not path.startswith("infra/vps/")
          and path.endswith((".nix", ".lock", ".conf", "secrets.yaml")))
         or path == "scripts/backup/gdrive-sync.sh"
         for path in changes
     )
-    return services, rebuild
 
 
 def video_checks(root, changes):
@@ -87,6 +90,7 @@ if __name__ == "__main__":
         changed = set(diff.decode().split("\0"))
     if args.automatic:
         selected, rebuild = automatic(Path.cwd(), changed), False
+        print("verify_host=" + str(host_changed(changed)).lower())
         print("gateway=" + " ".join(gateway_checks(Path.cwd(), changed)))
         print("protected=" + " ".join(protected_checks(Path.cwd(), changed)))
         print("video=" + " ".join(video_checks(Path.cwd(), changed)))

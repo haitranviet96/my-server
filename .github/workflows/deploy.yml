@@ -23,6 +23,12 @@ on:
       - 'services/seerr/**'
       - 'services/caddy/**'
       - 'services/docker.env'
+      - 'infra/**/*.nix'
+      - 'infra/**/*.lock'
+      - 'infra/**/*.conf'
+      - 'infra/**/secrets.yaml'
+      - '!infra/vps/**'
+      - 'scripts/backup/gdrive-sync.sh'
 
 permissions:
   contents: read
@@ -63,6 +69,7 @@ jobs:
       services: ${{ steps.select.outputs.services }}
       video: ${{ steps.select.outputs.video }}
       protected: ${{ steps.select.outputs.protected }}
+      verify_host: ${{ steps.select.outputs.verify_host }}
       gateway: ${{ steps.select.outputs.gateway }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -73,6 +80,26 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: python3 scripts/deploy/plan.py --before "$BEFORE" --automatic >> "$GITHUB_OUTPUT"
+
+  verify_host:
+    needs: [validate, plan]
+    if: needs.plan.outputs.verify_host == 'true'
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 5
+    steps:
+      - name: Compare active, booted and default systems with the reviewed flake
+        shell: bash
+        env:
+          EXPECTED_SYSTEM: ${{ needs.validate.outputs.toplevel }}
+        run: |
+          set -euo pipefail
+          echo "Expected ${EXPECTED_SYSTEM:?Missing hosted evaluation}"
+          for link in /run/current-system /run/booted-system /nix/var/nix/profiles/system; do
+            actual=$(readlink -e "$link")
+            echo "$link -> $actual"
+            [[ "$actual" == "$EXPECTED_SYSTEM" ]] || exit 1
+          done
+          test -d "/run/booted-system/kernel-modules/lib/modules/$(uname -r)"
 
   verify_video:
     needs: plan
