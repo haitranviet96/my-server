@@ -1,0 +1,8 @@
+{
+  "home": [
+    "bazarr", "filebrowser", "frigate", "glances", "immich", "jellyfin",
+    "netdata", "portainer", "prowlarr", "qbittorrent", "radarr", "scrutiny",
+    "sonarr", "speedtest-tracker", "uptime-kuma", "vaultwarden", "caddy"
+  ],
+  "manual": ["czkawka", "ghostcms", "jellyseerr", "ollama", "windows11"]
+}
