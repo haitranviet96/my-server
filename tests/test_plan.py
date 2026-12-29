@@ -1,0 +1,67 @@
+import unittest
+from pathlib import Path
+
+from scripts.deploy.plan import inventory, select
+
+
+class HomePlan(unittest.TestCase):
+    root = Path(__file__).resolve().parents[1]
+
+    def test_home_queue_policy(self):
+        lines = (self.root / ".github/workflows/deploy.yml").read_text().splitlines()
+        policy = []
+        for line in lines[lines.index("concurrency:") + 1:]:
+            line = line.partition("#")[0].rstrip()
+            if line and not line.startswith(" "):
+                break
+            if line:
+                policy.append(line.strip())
+        self.assertCountEqual(policy, ["group: deploy-home", "queue: max"])
+
+    def test_shared_settings_only_reach_consumers(self):
+        services, rebuild = select(self.root, {"services/docker.env"})
+        self.assertIn("jellyfin", services)
+        self.assertNotIn("caddy", services)
+        self.assertNotIn("czkawka", services)
+        self.assertFalse(rebuild)
+
+    def test_no_surprise_redeploys(self):
+        changes = {
+            "services/windows11/compose.yml", "services/ghostcms/config.env",
+            "infra/vps/compose.yml", ".github/workflows/deploy.yml",
+            "services/homepage", "services/wud/compose.yml",
+        }
+        self.assertEqual(select(self.root, changes), ([], False))
+
+    def test_new_services_and_host(self):
+        changes = {"services/frigate/hwaccel.yml", "services/seerr/compose.yml",
+                   "services/caddy/Caddyfile", "scripts/backup/gdrive-sync.sh"}
+        self.assertEqual(select(self.root, changes), (["frigate", "caddy"], True))
+        self.assertEqual(select(self.root, {"infra/modules/hardware.nix"}), ([], True))
+
+    def test_bootstrap_is_manual_and_home_only(self):
+        folder = self.root / ".github/workflows"
+        self.assertEqual({path.name for path in folder.iterdir()
+                          if path.suffix in {".yml", ".yaml"}}, {"validate.yml", "deploy.yml"})
+        validation = (folder / "validate.yml").read_text()
+        self.assertIn("  pull_request:", validation)
+        self.assertIn("runs-on: ubuntu-latest", validation)
+        self.assertNotIn("self-hosted", validation)
+        self.assertNotIn("secrets.", validation)
+        self.assertNotIn("  push:", validation)
+        workflow = (folder / "deploy.yml").read_text()
+        triggers = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
+        self.assertEqual(triggers.strip(), "workflow_dispatch:")
+        self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("runs-on: [self-hosted, home, nixos, docker]", workflow)
+        self.assertNotIn("secrets.", workflow)
+        self.assertIn("needs: validate", workflow)
+        self.assertEqual(select(self.root, {"services/flaresolverr/compose.yml",
+                                            "services/seerr/compose.yml"}), ([], False))
+
+    def test_dispatch_is_allowlisted(self):
+        for name in inventory(self.root):
+            self.assertEqual(select(self.root, set(), name), ([name], False))
+        for name in ("../", "wud", "homepage", "windows11", "foo bar"):
+            with self.assertRaises(ValueError):
+                select(self.root, set(), name)
