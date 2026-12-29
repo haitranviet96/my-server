@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": [
+    "docker-compose",
+    "dockerfile"
+  ],
+  "docker-compose": {
+    "managerFilePatterns": [
+      "services/*/hwaccel*.yml",
+      "services/*/transcode.yml"
+    ]
+  },
+  "pinDigests": true,
+  "prConcurrentLimit": 4,
+  "automerge": false,
+  "platformAutomerge": false,
+  "ignoreTests": false,
+  "includePaths": [
+    "services/**"
+  ]
+}

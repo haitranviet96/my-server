@@ -7,6 +7,7 @@ for script in scripts/**/*.sh infra/**/*.sh; do
   bash -n "$script"
 done
 nix shell --inputs-from ./infra nixpkgs#actionlint --command actionlint
+nix shell --inputs-from ./infra nixpkgs#renovate --command renovate-config-validator --strict --no-global renovate.json
 
 # Check the repository's flat SOPS documents without decryption keys. Never
 # echo values, including the offending line in a mistakenly unencrypted file.
