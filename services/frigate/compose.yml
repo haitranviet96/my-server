@@ -1,4 +1,3 @@
-
 services:
   frigate:
     container_name: frigate
@@ -7,19 +6,20 @@ services:
 
     extends:
       file: hwaccel.yml
-      service: amd # Options: intel, amd, nvidia
+      service: openvino # Options: intel, amd, nvidia, openvino
 
     shm_size: "256mb"
 
     volumes:
       - /home/haitv/.config/frigate:/config
-      - /media/Data/@media/frigate:/media/frigate
+      - /mnt/frigate_media:/media/frigate
       - /etc/localtime:/etc/localtime:ro
       - type: tmpfs # 1GB In-memory filesystem for recording segment storage
         target: /tmp/cache
         tmpfs:
           size: 1073741824
 
+    # Preserve live bindings until direct clients migrate. Home Assistant uses 5000.
     ports:
       - "5000:5000"
       - "8554:8554"

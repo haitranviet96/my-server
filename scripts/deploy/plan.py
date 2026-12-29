@@ -44,6 +44,11 @@ def select(root, changes, requested=""):
     return services, rebuild
 
 
+def video_checks(root, changes):
+    selected, _ = select(root, changes)
+    return [name for name in ("frigate", "jellyfin") if name in selected]
+
+
 def automatic(root, changes):
     selected, _ = select(root, changes)
     allowed = (
@@ -72,6 +77,7 @@ if __name__ == "__main__":
         changed = set(diff.decode().split("\0"))
     if args.automatic:
         selected, rebuild = automatic(Path.cwd(), changed), False
+        print("video=" + " ".join(video_checks(Path.cwd(), changed)))
     else:
         selected, rebuild = select(Path.cwd(), changed, args.service)
     print("services=" + " ".join(selected))

@@ -1,45 +1,31 @@
 #!/usr/bin/env bash
-
-# Script to switch Frigate hardware acceleration type
-# Usage: ./switch-frigate.sh {intel|amd|nvidia}
-
-set -e
-
-TYPE=$1
-VALID_TYPES=("intel" "amd" "nvidia")
-
-if [[ ! " ${VALID_TYPES[@]} " =~ " ${TYPE} " ]]; then
-    echo "Error: Invalid type '$TYPE'. Valid options are: ${VALID_TYPES[*]}"
-    exit 1
+# Manual maintenance only. Changing the backend interrupts recording.
+set -euo pipefail
+umask 077
+target=${1:-}
+case "$target" in
+  intel|amd|nvidia|openvino) ;;
+  *) echo "Usage: $0 {intel|amd|nvidia|openvino}" >&2; exit 1 ;;
+esac
+cd "$(dirname "$0")/../services/frigate"
+config=/home/haitv/.config/frigate/config.yaml
+current=$(awk '/extends:/{f=1} f&&/service:/{print $2; exit}' compose.yml)
+case "$current" in
+  intel|amd|nvidia|openvino) ;;
+  *) echo "Unrecognized current backend" >&2; exit 1 ;;
+esac
+if [[ $target == "$current" ]]; then
+  echo "Already configured for $target"
+  exit 0
 fi
-
-FRIGATE_DIR="/home/haitv/my-server/services/frigate"
-CONFIG_DIR="/home/haitv/.config/frigate"
-BACKUP_FILE="$CONFIG_DIR/config.yaml.backup$TYPE"
-
-if [ ! -d "$FRIGATE_DIR" ]; then
-    echo "Error: Frigate directory $FRIGATE_DIR not found."
-    exit 1
-fi
-
-cd "$FRIGATE_DIR"
-
-echo "Stopping Frigate..."
-docker compose down
-
-echo "Updating compose.yml to use $TYPE..."
-# Specifically targeting the service line under extends
-sed -i "/extends:/,/service:/ s/service: [a-z]*/service: $TYPE/" compose.yml
-
-echo "Updating config.yaml from $BACKUP_FILE..."
-if [ -f "$BACKUP_FILE" ]; then
-    cp "$BACKUP_FILE" "$CONFIG_DIR/config.yaml"
-    echo "Config updated."
-else
-    echo "Warning: Backup file $BACKUP_FILE not found! Keeping current config.yaml."
-fi
-
-echo "Starting Frigate with $TYPE acceleration..."
-docker compose up -d
-
-echo "Done."
+mountpoint -q /mnt/frigate_media || { echo "Missing recording mount" >&2; exit 1; }
+[[ -s $config && -s $config.backup$target ]] || { echo "Check current and target configs" >&2; exit 1; }
+candidate=$(mktemp .compose.XXXXXXXX)
+trap 'rm -f "$candidate"' EXIT
+sed "/extends:/,/service:/ s/service: $current/service: $target/" compose.yml > "$candidate"
+docker compose -f "$candidate" config --quiet
+cp -- "$config" "$config.backup$current"
+docker compose stop frigate
+cp -- "$config.backup$target" "$config"
+cat "$candidate" > compose.yml
+docker compose up -d --no-deps --wait --wait-timeout 180 frigate

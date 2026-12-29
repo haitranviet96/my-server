@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from scripts.deploy.plan import automatic, inventory, select
+from scripts.deploy.plan import automatic, inventory, select, video_checks
 
 
 class HomePlan(unittest.TestCase):
@@ -58,7 +58,8 @@ class HomePlan(unittest.TestCase):
             "-", "'services/uptime-kuma/**'", "-", "'services/speedtest-tracker/**'",
             "-", "'services/bazarr/**'", "-", "'services/prowlarr/**'",
             "-", "'services/qbittorrent/**'", "-", "'services/radarr/**'",
-            "-", "'services/sonarr/**'", "-", "'services/docker.env'",
+            "-", "'services/sonarr/**'", "-", "'services/frigate/**'",
+            "-", "'services/jellyfin/**'", "-", "'services/docker.env'",
         ])
         self.assertIn("if: github.event_name == 'push'", workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
@@ -85,6 +86,17 @@ class HomePlan(unittest.TestCase):
         self.assertEqual(automatic(self.root, unrelated | {"services/glances/compose.yml",
                                                         "services/flaresolverr/compose.yml"}),
                          ["flaresolverr", "glances"])
+
+    def test_video_changes_only_verify(self):
+        changes = {"services/frigate/hwaccel.yml", "services/jellyfin/transcode.yml"}
+        self.assertEqual(video_checks(self.root, changes), ["frigate", "jellyfin"])
+        self.assertEqual(automatic(self.root, changes), [])
+        self.assertEqual(video_checks(self.root, {"services/docker.env"}), ["jellyfin"])
+        self.assertEqual(automatic(self.root, changes | {"services/radarr/compose.yml"}), ["radarr"])
+        workflow = (self.root / ".github/workflows/deploy.yml").read_text()
+        job = workflow.split("  verify_video:\n")[1].split("  deploy:\n")[0]
+        self.assertIn("bash scripts/deploy/verify-video.sh", job)
+        self.assertNotIn("secrets.", job)
 
     def test_dispatch_is_allowlisted(self):
         for name in inventory(self.root):
