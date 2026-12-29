@@ -56,7 +56,9 @@ class HomePlan(unittest.TestCase):
             "-", "'services/flaresolverr/**'", "-", "'services/glances/**'",
             "-", "'services/filebrowser/**'", "-", "'services/scrutiny/**'",
             "-", "'services/uptime-kuma/**'", "-", "'services/speedtest-tracker/**'",
-            "-", "'services/docker.env'",
+            "-", "'services/bazarr/**'", "-", "'services/prowlarr/**'",
+            "-", "'services/qbittorrent/**'", "-", "'services/radarr/**'",
+            "-", "'services/sonarr/**'", "-", "'services/docker.env'",
         ])
         self.assertIn("if: github.event_name == 'push'", workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
@@ -72,10 +74,13 @@ class HomePlan(unittest.TestCase):
 
     def test_automatic_targets_are_limited_to_approved_services(self):
         unrelated = {"infra/flake.nix", "services/immich/compose.yml",
-                     "services/prowlarr/compose.yml", "scripts/backup/gdrive-sync.sh"}
+                     "services/jellyfin/compose.yml", "scripts/backup/gdrive-sync.sh"}
         self.assertEqual(automatic(self.root, unrelated), [])
-        self.assertEqual(automatic(self.root, {"services/docker.env"}), ["scrutiny", "speedtest-tracker"])
-        for name in ("glances", "flaresolverr", "filebrowser", "scrutiny", "uptime-kuma", "speedtest-tracker"):
+        media = ["prowlarr", "qbittorrent", "radarr", "sonarr", "bazarr"]
+        self.assertEqual(automatic(self.root, {"services/docker.env"}),
+                         ["scrutiny", *media, "speedtest-tracker"])
+        self.assertEqual(automatic(self.root, {f"services/{s}/compose.yml" for s in media}), media)
+        for name in ("glances", "flaresolverr", "filebrowser", "scrutiny", "uptime-kuma", "speedtest-tracker", *media):
             self.assertEqual(automatic(self.root, unrelated | {f"services/{name}/compose.yml"}), [name])
         self.assertEqual(automatic(self.root, unrelated | {"services/glances/compose.yml",
                                                         "services/flaresolverr/compose.yml"}),
