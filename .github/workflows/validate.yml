@@ -15,5 +15,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
-      - run: bash scripts/validate.sh
+      - name: Install Nix from Ubuntu
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nix-bin
+          sudo systemctl start nix-daemon.socket
+          nix --version
+      - name: Validate repository
+        env:
+          NIX_REMOTE: daemon
+          NIX_CONFIG: experimental-features = nix-command flakes
+        run: bash scripts/validate.sh
