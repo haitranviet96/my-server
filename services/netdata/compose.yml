@@ -2,7 +2,7 @@ name: tools
 
 services:
   netdata:
-    image: netdata/netdata
+    image: netdata/netdata@sha256:330ad9fd9f021b76be378980fbcbd3b0f9eecb7993b5ed7185b398640ffdd4c6
     container_name: netdata
     pid: host
     network_mode: host

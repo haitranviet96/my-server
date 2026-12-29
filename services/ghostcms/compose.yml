@@ -1,6 +1,6 @@
 services:
   ghost:
-    image: ghost:latest
+    image: ghost:latest@sha256:a120d3f6c0ee507c36246d6e911bc43f2e88f49a829f6cca714d1365ada55a4b
     container_name: ghost
     restart: unless-stopped
     ports:
@@ -20,7 +20,7 @@ services:
       - webserver
 
   ghost-db:
-    image: mysql:8.0
+    image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
     container_name: ghost-db
     restart: unless-stopped
     user: 1000:100

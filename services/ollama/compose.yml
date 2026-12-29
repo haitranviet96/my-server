@@ -6,7 +6,7 @@ services:
       - ollama:/root/.ollama
     container_name: ollama
     restart: unless-stopped
-    image: ollama/ollama
+    image: ollama/ollama@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
     environment:
       - OLLAMA_DEBUG=1
     networks:
@@ -21,7 +21,7 @@ services:
       - OLLAMA_BASE_URL=http://ollama:11434
     container_name: open-webui
     restart: unless-stopped
-    image: ghcr.io/open-webui/open-webui:main
+    image: ghcr.io/open-webui/open-webui:main@sha256:f910de1a833329094ae470cf4dafadebd11dbc597e18a40023e6dc1ae551edd6
     networks:
       - tools
 

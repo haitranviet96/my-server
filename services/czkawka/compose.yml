@@ -1,6 +1,6 @@
 services:
   czkawka:
-    image: jlesage/czkawka
+    image: jlesage/czkawka@sha256:b9ed96f3e502bbb4c53425bd54ad868f371dd6bd74827ea898285f3f75cb932c
     container_name: czkawka
     user: 1000:1000
     env_file:
