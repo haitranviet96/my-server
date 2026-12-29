@@ -3,6 +3,10 @@ keys:
   - &macbook age127rqg853amy8xsyq39y239kjhctnrf886xg43lwshw2wz6pdg4wsf9j5ms     # macbook
   - &runner age1x3ctzh3kncwpueeh23r3nnn85k2rfdf0a029jgw6ju32kj5dc9qqy2gug5      # github-runner
 creation_rules:
+    - path_regex: '^services/immich/pgadmin[.]env$'
+      age:
+        - *macbook
+      pgp: '8E96E1CC979A93834A5F37AB8D8549888B14F99E'
     - age:
         - *mydinhdc
         - *macbook

@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from scripts.deploy.plan import automatic, inventory, select, video_checks
+from scripts.deploy.plan import automatic, inventory, protected_checks, select, video_checks
 
 
 class HomePlan(unittest.TestCase):
@@ -59,7 +59,8 @@ class HomePlan(unittest.TestCase):
             "-", "'services/bazarr/**'", "-", "'services/prowlarr/**'",
             "-", "'services/qbittorrent/**'", "-", "'services/radarr/**'",
             "-", "'services/sonarr/**'", "-", "'services/frigate/**'",
-            "-", "'services/jellyfin/**'", "-", "'services/docker.env'",
+            "-", "'services/jellyfin/**'", "-", "'services/immich/**'",
+            "-", "'services/vaultwarden/**'", "-", "'services/docker.env'",
         ])
         self.assertIn("if: github.event_name == 'push'", workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
@@ -97,6 +98,23 @@ class HomePlan(unittest.TestCase):
         job = workflow.split("  verify_video:\n")[1].split("  deploy:\n")[0]
         self.assertIn("bash scripts/deploy/verify-video.sh", job)
         self.assertNotIn("secrets.", job)
+
+    def test_photo_and_vault_changes_are_verification_only(self):
+        changes = {"services/immich/config.env", "services/vaultwarden/compose.yml"}
+        self.assertEqual(protected_checks(self.root, changes), ["immich", "vaultwarden"])
+        self.assertEqual(automatic(self.root, changes), [])
+        self.assertEqual(video_checks(self.root, changes), [])
+        self.assertEqual(protected_checks(self.root, {"services/docker.env"}), ["immich"])
+        workflow = (self.root / ".github/workflows/deploy.yml").read_text()
+        job = workflow.split("  verify_protected:\n")[1].split("  deploy:\n")[0]
+        self.assertIn("bash scripts/deploy/verify-protected.sh", job)
+        self.assertNotIn("secrets.", job)
+        for app, count in (("immich", 4), ("vaultwarden", 1)):
+            manifest = (self.root / "services" / app / "compose.yml").read_text()
+            images = [line for line in manifest.splitlines() if line.startswith("    image:")]
+            self.assertEqual(len(images), count)
+            for line in images:
+                self.assertRegex(line, r"@sha256:[0-9a-f]{64}$")
 
     def test_dispatch_is_allowlisted(self):
         for name in inventory(self.root):
