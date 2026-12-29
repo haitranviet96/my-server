@@ -6,7 +6,7 @@ services:
     container_name: filebrowser
     user: 1000:100
     volumes:
-      - /media/Data:/srv
+      - /mnt/data:/srv
       - /home/haitv/.config/filebrowser:/database
       - /home/haitv/.config/filebrowser:/config
     restart: unless-stopped
