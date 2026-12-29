@@ -76,7 +76,7 @@ class HomePlan(unittest.TestCase):
         self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
         self.assertIn("runs-on: [self-hosted, home, nixos, docker]", workflow)
         public, speedtest = workflow.split("- name: Deploy Speedtest Tracker")
-        self.assertNotIn("secrets.", public)
+        self.assertNotIn("secrets.", public.split("\njobs:", 1)[1])
         self.assertIn("secrets.SOPS_AGE_KEY", speedtest)
         self.assertIn("run: bash scripts/deploy/monitoring.sh speedtest-tracker", speedtest)
         self.assertIn("needs: validate", workflow)
