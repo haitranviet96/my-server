@@ -30,8 +30,6 @@ services:
       - /home/haitv/.config/ghost/db:/var/lib/mysql
     networks:
       - webserver
-    labels:
-      - wud.watch=false
 
 networks:
   webserver:
