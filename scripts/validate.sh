@@ -11,7 +11,6 @@ nix shell --inputs-from ./infra nixpkgs#actionlint --command actionlint
 # Check the repository's flat SOPS documents without decryption keys. Never
 # echo values, including the offending line in a mistakenly unencrypted file.
 python3 - <<'PY'
-import hashlib
 import json
 import re
 from pathlib import Path
@@ -22,6 +21,8 @@ ciphertext = re.compile(r"ENC\[AES256_GCM,data:[^,]+,iv:[^,]+,tag:[^,]+,type:\w+
 age = re.compile(r"\bage1[a-z0-9]{58}\b")
 policy = Path(".sops.yaml").read_text()
 recipients = set(age.findall(policy))
+[macbook] = re.findall(r"&macbook\s+(age1[a-z0-9]{58})\b", policy)
+[pgadmin_pgp] = re.findall(r"^ +pgp: '([a-fA-F0-9]{40})'$", policy, re.MULTILINE)
 
 def require(condition, path):
     if not condition:
@@ -54,9 +55,13 @@ for service in Path("services").iterdir():
         values = [value for key, value in fields.items() if not key.startswith("sops_")]
         require(values and all(ciphertext.fullmatch(value) for value in values), path)
         if path == Path("services/immich/pgadmin.env"):
-            # Pin the existing PGP-only file until the dual-recipient migration.
-            require(hashlib.sha256(path.read_bytes()).hexdigest() ==
-                    "61dfa2bc4171189644e3988e40dd2f1788ba31b82254842f7f6c75cb188d4b65", path)
+            require(age.findall(text) == [macbook], path)
+            require(fields.get("sops_age__list_0__map_recipient") == macbook, path)
+            require(fields.get("sops_pgp__list_0__map_fp") == pgadmin_pgp, path)
+            for method in ("age", "pgp"):
+                prefix = f"sops_{method}__list_0__map_"
+                require(fields.get(prefix + "enc"), path)
+                require(all(k.startswith(prefix) for k in fields if k.startswith(f"sops_{method}__")), path)
         else:
             require(set(age.findall(text)) == recipients, path)
 PY

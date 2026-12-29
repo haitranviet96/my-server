@@ -18,6 +18,8 @@ on:
       - 'services/sonarr/**'
       - 'services/frigate/**'
       - 'services/jellyfin/**'
+      - 'services/immich/**'
+      - 'services/vaultwarden/**'
       - 'services/docker.env'
 
 permissions:
@@ -58,6 +60,7 @@ jobs:
     outputs:
       services: ${{ steps.select.outputs.services }}
       video: ${{ steps.select.outputs.video }}
+      protected: ${{ steps.select.outputs.protected }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -86,6 +89,26 @@ jobs:
           read -ra services <<< "$VIDEO"
           for service in "${services[@]}"; do
             bash scripts/deploy/verify-video.sh "$service"
+          done
+
+  verify_protected:
+    needs: plan
+    if: needs.plan.outputs.protected != ''
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check Immich and Vaultwarden without recreating them
+        shell: bash
+        env:
+          PROTECTED: ${{ needs.plan.outputs.protected }}
+        run: |
+          set -euo pipefail
+          read -ra services <<< "$PROTECTED"
+          for service in "${services[@]}"; do
+            bash scripts/deploy/verify-protected.sh "$service"
           done
 
   deploy:
