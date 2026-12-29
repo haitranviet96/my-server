@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from scripts.deploy.plan import automatic, inventory, protected_checks, select, video_checks
+from scripts.deploy.plan import automatic, gateway_checks, inventory, protected_checks, select, video_checks
 
 
 class HomePlan(unittest.TestCase):
@@ -36,7 +36,7 @@ class HomePlan(unittest.TestCase):
     def test_new_services_and_host(self):
         changes = {"services/frigate/hwaccel.yml", "services/seerr/compose.yml",
                    "services/caddy/Caddyfile", "scripts/backup/gdrive-sync.sh"}
-        self.assertEqual(select(self.root, changes), (["frigate", "caddy"], True))
+        self.assertEqual(select(self.root, changes), (["frigate", "seerr", "caddy"], True))
         self.assertEqual(select(self.root, {"infra/modules/hardware.nix"}), ([], True))
 
     def test_only_approved_pushes_deploy_on_home(self):
@@ -60,7 +60,8 @@ class HomePlan(unittest.TestCase):
             "-", "'services/qbittorrent/**'", "-", "'services/radarr/**'",
             "-", "'services/sonarr/**'", "-", "'services/frigate/**'",
             "-", "'services/jellyfin/**'", "-", "'services/immich/**'",
-            "-", "'services/vaultwarden/**'", "-", "'services/docker.env'",
+            "-", "'services/vaultwarden/**'", "-", "'services/seerr/**'",
+            "-", "'services/caddy/**'", "-", "'services/docker.env'",
         ])
         self.assertIn("if: github.event_name == 'push'", workflow)
         self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
@@ -116,9 +117,27 @@ class HomePlan(unittest.TestCase):
             for line in images:
                 self.assertRegex(line, r"@sha256:[0-9a-f]{64}$")
 
+    def test_gateway_changes_are_verification_only(self):
+        changes = {"services/caddy/Caddyfile", "services/jellyseerr/compose.yml", "services/seerr/compose.yml"}
+        self.assertEqual(gateway_checks(self.root, changes), ["seerr", "caddy"])
+        self.assertEqual(automatic(self.root, changes), [])
+        self.assertEqual(gateway_checks(self.root, {"services/docker.env"}), [])
+        self.assertEqual(len(inventory(self.root)), 19)
+        workflow = (self.root / ".github/workflows/deploy.yml").read_text()
+        job = workflow.split("  verify_gateway:\n")[1].split("  deploy:\n")[0]
+        self.assertIn("bash scripts/deploy/verify-gateway.sh", job)
+        self.assertNotIn("secrets.", job)
+
+    def test_caddy_build_context_excludes_credentials(self):
+        context = self.root / "services/caddy"
+        self.assertEqual((context / ".dockerignore").read_text().splitlines(),
+                         ["*", "!Dockerfile", "!Caddyfile"])
+        self.assertIn("COPY Caddyfile /etc/caddy/Caddyfile", (context / "Dockerfile").read_text())
+        self.assertNotIn("9080", (context / "compose.yml").read_text())
+
     def test_dispatch_is_allowlisted(self):
         for name in inventory(self.root):
             self.assertEqual(select(self.root, set(), name), ([name], False))
-        for name in ("../", "wud", "homepage", "windows11", "foo bar"):
+        for name in ("../", "jellyseerr", "wud", "homepage", "windows11", "foo bar"):
             with self.assertRaises(ValueError):
                 select(self.root, set(), name)

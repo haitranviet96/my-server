@@ -14,7 +14,6 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile
       - caddy_data:/data
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -22,8 +21,6 @@ services:
       - multimedia
       - tools
       - webserver
-    labels:
-      - wud.watch=false
 
 networks:
   multimedia:
