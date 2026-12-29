@@ -1,6 +1,6 @@
 {
   "home": [
-    "bazarr", "filebrowser", "frigate", "glances", "immich", "jellyfin",
+    "bazarr", "filebrowser", "flaresolverr", "frigate", "glances", "immich", "jellyfin",
     "netdata", "portainer", "prowlarr", "qbittorrent", "radarr", "scrutiny",
     "sonarr", "speedtest-tracker", "uptime-kuma", "vaultwarden", "caddy"
   ],

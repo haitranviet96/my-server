@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from scripts.deploy.plan import inventory, select
+from scripts.deploy.plan import helpers, inventory, select
 
 
 class HomePlan(unittest.TestCase):
@@ -39,7 +39,7 @@ class HomePlan(unittest.TestCase):
         self.assertEqual(select(self.root, changes), (["frigate", "caddy"], True))
         self.assertEqual(select(self.root, {"infra/modules/hardware.nix"}), ([], True))
 
-    def test_bootstrap_is_manual_and_home_only(self):
+    def test_only_helper_pushes_deploy_on_home(self):
         folder = self.root / ".github/workflows"
         self.assertEqual({path.name for path in folder.iterdir()
                           if path.suffix in {".yml", ".yaml"}}, {"validate.yml", "deploy.yml"})
@@ -51,13 +51,28 @@ class HomePlan(unittest.TestCase):
         self.assertNotIn("  push:", validation)
         workflow = (folder / "deploy.yml").read_text()
         triggers = workflow.split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
-        self.assertEqual(triggers.strip(), "workflow_dispatch:")
+        self.assertEqual(triggers.split(), [
+            "workflow_dispatch:", "push:", "branches:", "[main]", "paths:",
+            "-", "'services/flaresolverr/**'", "-", "'services/glances/**'",
+        ])
+        self.assertIn("if: github.event_name == 'push'", workflow)
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("--helpers-only", workflow)
+        self.assertNotIn("nixos.sh", workflow)
         self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
         self.assertIn("runs-on: [self-hosted, home, nixos, docker]", workflow)
         self.assertNotIn("secrets.", workflow)
         self.assertIn("needs: validate", workflow)
-        self.assertEqual(select(self.root, {"services/flaresolverr/compose.yml",
-                                            "services/seerr/compose.yml"}), ([], False))
+
+    def test_automatic_targets_are_limited_to_changed_helpers(self):
+        unrelated = {"infra/flake.nix", "services/docker.env", "services/immich/compose.yml",
+                     "services/prowlarr/compose.yml", "scripts/backup/gdrive-sync.sh"}
+        self.assertEqual(helpers(self.root, unrelated), [])
+        for name in ("glances", "flaresolverr"):
+            self.assertEqual(helpers(self.root, unrelated | {f"services/{name}/compose.yml"}), [name])
+        self.assertEqual(helpers(self.root, unrelated | {"services/glances/compose.yml",
+                                                        "services/flaresolverr/compose.yml"}),
+                         ["flaresolverr", "glances"])
 
     def test_dispatch_is_allowlisted(self):
         for name in inventory(self.root):

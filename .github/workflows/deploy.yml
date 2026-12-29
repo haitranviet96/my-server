@@ -1,7 +1,12 @@
-name: Home runner preflight
+name: Deploy home helpers
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'services/flaresolverr/**'
+      - 'services/glances/**'
 
 permissions:
   contents: read
@@ -16,6 +21,7 @@ jobs:
     uses: ./.github/workflows/validate.yml
 
   preflight:
+    if: github.event_name == 'workflow_dispatch'
     needs: validate
     runs-on: [self-hosted, home, nixos, docker]
     timeout-minutes: 5
@@ -31,4 +37,40 @@ jobs:
           docker compose version
           for network in multimedia tools webserver; do
             docker network inspect "$network" >/dev/null
+          done
+
+  plan:
+    if: github.event_name == 'push'
+    needs: validate
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.select.outputs.services }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/deploy/plan.py --before "$BEFORE" --helpers-only >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: plan
+    if: needs.plan.outputs.services != ''
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Deploy changed helpers in order
+        shell: bash
+        env:
+          SERVICES: ${{ needs.plan.outputs.services }}
+        run: |
+          set -euo pipefail
+          read -ra services <<< "$SERVICES"
+          for service in "${services[@]}"; do
+            bash scripts/deploy/helpers.sh "$service"
           done
