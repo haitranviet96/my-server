@@ -1,0 +1,125 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts.updates import deploy, merge, policy
+
+ROOT = Path(__file__).resolve().parents[1]
+OLD = "sha256:" + "a" * 64
+NEW = "sha256:" + "b" * 64
+REF = "example/vendor:latest@"
+PATH = "services/ghostcms/compose.yml"
+
+
+def config(version):
+    return json.dumps({"architecture": "amd64", "os": "linux", "config": {
+        "Labels": {"org.opencontainers.image.version": version}}})
+
+
+class VersionPolicy(unittest.TestCase):
+    def test_inventory_and_workflows(self):
+        config = json.loads((ROOT / "renovate.json").read_text())
+        self.assertIs(config["automerge"], False)
+        self.assertIs(config["ignoreTests"], False)
+        self.assertNotIn("packageRules", config)
+        self.assertEqual(len(policy.PROJECTS), 23)
+        workflow = (ROOT / ".github/workflows/deploy.yml").read_text()
+        for project in policy.PROJECTS:
+            self.assertIn(f"'services/{project}/**'", workflow)
+            self.assertEqual(policy.change(f"services/{project}/compose.yml",
+                                           "    image: " + REF + OLD, "    image: " + REF + NEW),
+                             (REF + OLD, REF + NEW))
+        self.assertIn("github.actor_id != '375258366'", workflow)
+        self.assertIn("github.actor_id == '375258366'", workflow)
+        self.assertIn("-m scripts.updates.deploy", workflow)
+        renovate = (ROOT / ".github/workflows/renovate.yml").read_text()
+        self.assertIn("if: github.event_name == 'schedule' || !inputs.dry_run", renovate)
+        self.assertIn("-m scripts.updates.merge", renovate)
+
+    def test_only_pinned_image_changes(self):
+        before = "    image: " + REF + OLD
+        after = "    image: " + REF + NEW
+        for bad in [after + "\n    privileged: true", after.replace("vendor", "other"),
+                    after.replace("latest", "stable"), after.split("@")[0],
+                    after + " # ignore", after.replace("    ", "\t")]:
+            with self.assertRaises(ValueError):
+                policy.change(PATH, before, bad)
+        for path in ("services/unknown/compose.yml", "services/ghostcms/config.env"):
+            with self.assertRaises(ValueError):
+                policy.change(path, before, after)
+        with self.assertRaises(ValueError):
+            policy.change(PATH, before.split("@")[0], after)
+        self.assertEqual(policy.change("services/caddy/Dockerfile",
+                                       "FROM caddy:builder@" + OLD + " AS builder",
+                                       "FROM caddy:builder@" + NEW + " AS builder")[1],
+                         "caddy:builder@" + NEW)
+
+    def test_live_baseline(self):
+        tag, digest = next(iter(policy.BASELINES.items()))
+        self.assertEqual(policy.change(PATH, "    image: " + tag, "    image: " + tag + "@" + NEW),
+                         (tag + "@" + digest, tag + "@" + NEW))
+
+    def test_release_pairs(self):
+        for version in ["2.3.5", "v2.4.0"]:
+            with patch.object(policy, "inspect", side_effect=[config("2.3.4"), config(version)]):
+                policy.verify(REF + OLD, REF + NEW)
+        for version in ["2.3.4", "2.3.3", "3.0.0", "2.4.0-beta", "latest", "", None, "2.3"]:
+            with patch.object(policy, "inspect", side_effect=[config("2.3.4"), config(version)]):
+                with self.assertRaises(ValueError):
+                    policy.verify(REF + OLD, REF + NEW)
+
+    def test_build_only_and_tag_mismatch(self):
+        ref = "lscr.io/linuxserver/sonarr:latest@"
+        with patch.object(policy, "inspect", side_effect=[config("4.0.1.22-ls1"), config("4.0.1.24-ls2")]):
+            with self.assertRaises(ValueError):
+                policy.verify(ref + OLD, ref + NEW)
+        with patch.object(policy, "inspect", return_value=config("3.4.5")):
+            with self.assertRaises(ValueError):
+                policy.release("ghcr.io/example/server:2.3.1@" + NEW)
+
+    def test_app_identity_base_and_checks(self):
+        pr = dict(state="open", draft=False, user={"id": merge.BOT}, base={"ref": "main", "sha": OLD},
+                  head={"repo": {"full_name": "org/home"}, "ref": "renovate/test"})
+        self.assertTrue(merge.candidate(pr, OLD, "org/home"))
+        self.assertFalse(merge.candidate(pr, NEW, "org/home"))
+        self.assertFalse(merge.candidate(pr, OLD, "fork/home"))
+        self.assertFalse(merge.candidate(dict(pr, user={"id": 1}), OLD, "org/home"))
+        for app, status, ok in [(15368, "success", True), (1, "success", False), (15368, "failure", False)]:
+            checks = [{"name": "validate", "app": {"id": app}, "conclusion": status}]
+            with patch.object(merge, "api", return_value={"check_runs": checks}):
+                self.assertEqual(merge.checked(NEW), ok)
+
+
+class Deployment(unittest.TestCase):
+    def test_no_activation_for_inactive_project(self):
+        manifest = {"name": "ghostcms", "services": {"ghost": {
+            "container_name": "ghost", "image": REF + NEW}}}
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "compose.yml").write_text("fixture")
+            with patch.object(deploy, "prepare", return_value=(root, ["docker", "compose"])), \
+                    patch.object(deploy.subprocess, "check_output", return_value=b"fixture"), \
+                    patch.object(deploy, "run", side_effect=[json.dumps(manifest)] * 2 + [""]), \
+                    patch.object(deploy, "update") as update:
+                deploy.deploy(root, PATH, REF + OLD, REF + NEW, "")
+                update.assert_not_called()
+
+    def test_rollback_and_stateful_failure(self):
+        for name, attempts in [("glances", 2), ("immich_postgres", 1)]:
+            with tempfile.TemporaryDirectory() as d, patch.object(deploy, "run") as run, \
+                    patch.object(deploy, "image_id", return_value=OLD), \
+                    patch.object(deploy, "ready", side_effect=[RuntimeError("unhealthy"), None]):
+                with self.assertRaises(RuntimeError):
+                    deploy.update(["docker", "compose"], name, name, OLD, NEW, [], Path(d))
+                self.assertIn("tag", run.call_args_list[0].args)
+                writes = [c.args for c in run.call_args_list if "up" in c.args]
+                self.assertEqual(len(writes), attempts)
+                self.assertTrue(all("--no-deps" in args and "never" in args for args in writes))
+
+    def test_no_replacement_without_rollback_image(self):
+        with patch.object(deploy, "run") as run, patch.object(deploy, "image_id", return_value=NEW):
+            with self.assertRaises(ValueError):
+                deploy.update([], "test", "test", OLD, NEW, [], ROOT)
+            self.assertEqual(run.call_count, 1)

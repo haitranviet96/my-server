@@ -28,6 +28,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
       - name: Prepare the locked Renovate package before authentication
         run: |
@@ -53,3 +54,8 @@ jobs:
             unset RENOVATE_DRY_RUN
           fi
           renovate
+      - name: Review checked image PRs and merge at most one eligible release
+        if: github.event_name == 'schedule' || !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: nix shell --inputs-from ./infra nixpkgs#skopeo --command python3 -m scripts.updates.merge

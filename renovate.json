@@ -17,5 +17,10 @@
   "ignoreTests": false,
   "includePaths": [
     "services/**"
-  ]
+  ],
+  "rebaseWhen": "behind-base-branch",
+  "pinDigest": {
+    "groupName": null,
+    "branchTopic": "{{{depNameSanitized}}}-pin"
+  }
 }
