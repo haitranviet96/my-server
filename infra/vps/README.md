@@ -1,0 +1,82 @@
+# Ubuntu VPS
+
+The `a1arm` SSH alias points to Ubuntu 26 on Arm with 4 OCPUs, 24 GB RAM
+and a 10 TB monthly traffic allowance. After migration the VPS serves Vaultwarden and the
+public `haivita` status page. Immich, Jellyfin and Seerr still run at home.
+
+From the repository root, run `bash infra/vps/check.sh` with Ansible Core,
+Docker Compose v2, Python 3 and Caddy 2 installed. This only validates files.
+
+## Prepare
+
+1. Verify SSH, Tailscale and provider console access. Record the current Anbox
+   dashboard and instance connectivity before changing the host. Coordinate
+   any pending reboot and check Anbox and LXD again afterward. Keep their
+   management interfaces and bridge in place.
+2. Review the existing forwarding rules and cloud firewall before installing
+   Docker. Allow inbound TCP 80 and 443 and UDP 443 only for the intended
+   public gateway. Do not rely on UFW alone for Docker published ports.
+   Restrict Kuma TCP 3001 to management devices on the tailnet. Restrict the
+   VPS to the home gateway on TCP 9080 in the tailnet access policy.
+3. Run `ansible-playbook -i infra/vps/inventory.yml infra/vps/playbook.yml`
+   only during the approved provisioning window. The playbook prepares the
+   host and leaves the stack stopped. It checks enp0s6, selects its local
+   IPv4 address behind Oracle NAT, and rejects wildcard listeners and
+   collisions with the dedicated Docker subnet. Caddy publishes only on
+   that address. Keep the existing tailnet listener on 443 intact.
+   The playbook uses [Docker forwarding protection](https://docs.docker.com/engine/network/packet-filtering-firewalls/)
+   before package installation and refuses a conflicting daemon file.
+   Recheck Anbox connectivity before proceeding. UID/GID 19001 and 19002
+   must be free on the host.
+   Configure the home gateway through a separately reviewed deployment
+   using `services/caddy/tailnet.yml`. The current home workflow dispatch
+   only checks runner readiness. Test port 9080 from the VPS using each
+   permitted Host header. Verify unknown hosts and Vaultwarden return 404.
+   Record previous DNS values, lower TTLs and retain verified backups.
+4. At cutover remove the home Caddyfile's `dynamic_dns` block and redeploy
+   Caddy. Remove the old public wildcard records and home router forwards.
+   Configure private DNS for retained home management routes. Keep the
+   Cloudflare DNS challenge for private HTTPS. Remove Vaultwarden and Kuma
+   from the home automation inventory and disable the home vault export
+   before retiring their home data directories.
+
+## Cut over
+
+1. Record the exact installed Vaultwarden and Kuma versions and verify their
+   Arm images. Stop both home writers before the final copy. Copy each entire
+   data directory to `/srv/my-server/{vaultwarden,uptime-kuma}` respectively,
+   including keys, attachments and Kuma's DB config. Set ownership to
+   `19001:19001` for Vaultwarden and `19002:19002` for Kuma, with mode
+   `0700` on both data directories. Keep the home copies stopped and intact.
+2. Provision `/etc/my-server/vaultwarden.env` from SOPS outside Git with root
+   ownership and mode `0600`. Check migrated Vaultwarden settings for the
+   public HTTPS domain and disabled signups. Verify the Kuma status page
+   has slug `haivita` and is published. Prepare the [daily backup](backup/)
+   credentials before enabling the timer.
+3. Set the three shell variables below to the actual values. Use numeric
+   versions such as `1.x.y` and `2.x.y`. The playbook checks both SQLite
+   databases, the home gateway and the configuration before startup.
+
+   ```sh
+   ansible-playbook -i infra/vps/inventory.yml infra/vps/playbook.yml \
+     -e vps_activate=true -e vps_backup_enabled=true \
+     -e "home_tailnet_ip=$HOME_TAILNET_IP" \
+     -e "vaultwarden_version=$VAULTWARDEN_VERSION" -e "kuma_version=$KUMA_VERSION"
+   ```
+
+4. Point only `vault`, `up`, `image`, `jellyfin` and `seerr` under
+   `haivita.top` at the VPS. Use DNS-only records for direct TLS issuance
+   and remove stale AAAA records. Allow for a short outage while DNS and
+   certificates converge. Verify vault login and sync, Kuma history,
+   large uploads, playback, requests and Telegram delivery. Public
+   `vault…/admin` and `up…/dashboard` must return 404. Use
+   `http://<VPS-Tailscale-IP>:3001` for private Kuma administration.
+   Check the provider's traffic counter after the first days of streaming.
+
+## Roll back
+
+Stop the VPS stack with `docker compose stop` in `/srv/my-server`.
+If the VPS accepted writes, copy the final application data back to the
+stopped home services and restore home ownership first. Restore the previous
+DNS records and home proxy, then restart the home services. Never run the
+two vault copies as concurrent writers. Retain VPS data until verified.

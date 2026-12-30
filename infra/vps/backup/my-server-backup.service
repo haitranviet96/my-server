@@ -1,0 +1,19 @@
+[Unit]
+Description=Back up and test restore of VPS vault and uptime data
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/srv/my-server
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/my-server-backup
+TimeoutStartSec=4h
+UMask=0077
+CacheDirectory=my-server-backup
+CacheDirectoryMode=0700
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+# Allow rclone to persist refreshed OAuth tokens.
+ReadWritePaths=/etc/my-server-backup
+NoNewPrivileges=true
