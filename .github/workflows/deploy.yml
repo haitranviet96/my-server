@@ -22,6 +22,12 @@ on:
       - 'services/vaultwarden/**'
       - 'services/seerr/**'
       - 'services/caddy/**'
+      - 'services/netdata/**'
+      - 'services/portainer/**'
+      - 'services/czkawka/**'
+      - 'services/ghostcms/**'
+      - 'services/ollama/**'
+      - 'services/windows11/**'
       - 'services/docker.env'
       - 'infra/**/*.nix'
       - 'infra/**/*.lock'
@@ -77,9 +83,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: select
+        if: github.actor_id != '375258366'
         env:
           BEFORE: ${{ github.event.before }}
         run: python3 scripts/deploy/plan.py --before "$BEFORE" --automatic >> "$GITHUB_OUTPUT"
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
+        if: github.actor_id == '375258366'
+      - name: Recheck the app merge against both pinned manifests
+        if: github.actor_id == '375258366'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: nix shell --inputs-from ./infra nixpkgs#skopeo --command python3 scripts/updates/policy.py
 
   verify_host:
     needs: [validate, plan]
@@ -184,3 +199,19 @@ jobs:
         env:
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
         run: bash scripts/deploy/monitoring.sh speedtest-tracker
+
+  release:
+    needs: plan
+    if: github.event_name == 'push' && github.actor_id == '375258366'
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Apply the verified release to an active service
+        env:
+          BEFORE: ${{ github.event.before }}
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+        run: /run/current-system/sw/bin/python3 -B -m scripts.updates.deploy

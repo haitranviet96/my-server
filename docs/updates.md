@@ -1,6 +1,6 @@
 # Container image updates
 
-Renovate opens up to four concurrent pull requests for container images under `services/`. Updates require review except for the narrow helper policy below. The configuration does not install the app or change GitHub settings.
+Renovate opens up to four concurrent pull requests for container images under `services/`. All 23 inventory projects are eligible for verified release updates. The configuration does not install the app or change GitHub settings.
 
 ## Run Renovate with GitHub Actions
 
@@ -15,23 +15,18 @@ The repository runs the Renovate CLI from the same locked Nix package as validat
 
 Set `RENOVATE_ENABLED` to `false` to pause scheduled scans. Manual dispatch remains available. Cancel active runs and uninstall the app to revoke access. Remove the private key secret if retiring the integration.
 
-## Review each change
+## Automatic review and deployment
 
-Check the diff and the automatic selection from the PR checkout with a fresh base.
+The private app can merge one eligible PR per non-preview scan. Native Renovate auto-merge stays off. The workflow runs scripts/updates/merge.py on trusted main so a digest change alone never qualifies.
 
-```sh
-git fetch origin main
-python3 scripts/deploy/plan.py --automatic --before "$(git rev-parse origin/main)"
-```
+- Require a current, clean private-app PR with the GitHub Actions validate check on its exact head. Only one image in one inventory project may change. A new digest must be pinned.
+- Compare linux/amd64 release metadata for both immutable images. Only stable, increasing patch or minor versions in the same nonzero major qualify. Unknown versions, rebuilds, prereleases, major changes, variant switches and grouped updates need human review. An exact version tag resolving to the digest can supply evidence when metadata is missing.
+- The first pin of a moving tag needs a known digest from scripts/updates/baselines.json. The initial 14 entries come from the running host. Once pinned, the committed digest takes precedence. Review missing baselines manually. Coordinate Immich server and machine learning variables separately because Renovate skips those interpolated references.
+- After merge the push workflow rechecks the release. Only pushes from the private bot use the release job. Human pushes retain the previous deployment selection. Stopped projects and inactive hardware profiles stay inactive.
+- The home job checks Compose identity, configuration hash, health and media activity. It verifies the previous image for registry services. It updates only the changed service and checks image identity, mounts and readiness. Drift or missing credentials can block deployment after merge. Resolve the mismatch before retrying. Caddy's legacy mount requires reconciliation before automatic replacement.
 
-Merging can restart workloads listed in `services`. The video, protected and gateway jobs only verify existing deployments. Other services require manual deployment. A passing PR check does not test the new image on the host.
+## Recovery
 
-Renovate scans Compose files, hardware profiles, Jellyfin's `transcode.yml` and Dockerfile base images. It skips the Immich server and machine learning image references containing `IMMICH_VERSION`. Review those tags and digests together and keep the encrypted version setting aligned.
+A deployment may interrupt the affected service. Before replacement the job tags its current image as `my-server-rollback/<container>:previous`. FlareSolverr, Glances and Caddy attempt automatic image rollback on failure. For stateful applications the job fails and retains the image for recovery. Check schema compatibility and restore matching data from backup if needed before reverting an application. The tag alone cannot undo data changes.
 
-## Helper auto-merge
-
-Renovate may merge a passing patch or minor PR for FlareSolverr or Glances only in that helper’s own Compose file. Both tags must be stable three-part versions with a nonzero major, optionally prefixed with `v`. Glances currently uses `latest` and stays manual. Digest-only changes, initial pins, major releases and stateful applications require review.
-
-Keep `validate` required on `main` without bypass. Renovate checks status on its runs, so a passing PR can wait until a later scan. Merging selects the helper for deployment. The runner saves the previous image and retries it if Compose fails to start a healthy replacement. Review any failed deployment even when rollback succeeds.
-
-To pause automation, disable the schedule and cancel any active run. Remove the helper rules to return to manual review before resuming scans.
+To pause scans set RENOVATE_ENABLED to false and avoid non-preview dispatches. Cancel in-progress runs separately. Monitor both Renovate and Deploy home services. Verify the first real app PR and its push run before relying on unattended updates.
