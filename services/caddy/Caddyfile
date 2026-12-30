@@ -1,19 +1,5 @@
 {
 	acme_dns cloudflare {$CLOUDFLARE_API_TOKEN}
-
-	dynamic_dns {
-		provider cloudflare {
-			api_token {$CLOUDFLARE_API_TOKEN}
-		}
-
-		domains {
-			haivita.top *
-			haivita.top @
-		}
-
-		check_interval 15m
-		ttl 15m
-	}
 }
 
 (cloudflare_site) {
