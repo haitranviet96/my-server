@@ -1,0 +1,13 @@
+:3001 {
+	redir / /status/haivita 302
+	@status {
+		method GET HEAD
+		path /status/haivita /status/haivita/rss /api/status-page/haivita /api/status-page/heartbeat/haivita /api/status-page/haivita/manifest.json /api/status-page/haivita/incident-history /assets/* /icon.svg /icon-*.png
+	}
+	handle @status {
+		reverse_proxy {$VPS_TAILNET_IP}:3001
+	}
+	handle {
+		respond 404
+	}
+}

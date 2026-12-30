@@ -1,0 +1,22 @@
+name: my-server-vps
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.2.1
+    user: "19002:19002"
+    restart: unless-stopped
+    ports:
+      - "${VPS_TAILNET_IP:?Set VPS address}:3001:3001"
+    volumes:
+      - type: bind
+        source: /srv/my-server/uptime-kuma
+        target: /app/data
+        bind:
+          create_host_path: false
+networks:
+  default:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-myserver-vps
+    ipam:
+      config:
+        - subnet: 172.30.251.0/24

@@ -90,3 +90,34 @@ If the VPS accepted writes, copy the final application data back to the
 stopped home services and restore home ownership first. Restore the previous
 DNS records and home proxy, then restart the home services. Never run the
 two vault copies as concurrent writers. Retain VPS data until verified.
+
+## Temporary Kuma handoff before the public DNS cutover
+
+Keep this phase separate from full activation. Confirm the independent Drive
+restore, the isolated ARM rehearsal, the off-server recovery copy and the
+tailnet access policy for TCP 3001. Avoid concurrent home deployments.
+On the home server run `bash infra/vps/kuma/handoff.sh` as the owner.
+It uses noninteractive sudo over SSH to a1arm. The VPS needs empty Kuma
+storage and the cached 2.2.1 ARM image. Home administration moves to
+`http://<VPS-Tailscale-IP>:3001`. The public hostname stays on home Caddy.
+
+A temporary Node process on the VPS verifies outbound HTTPS to the existing
+status page and the inbound status relay before stopping the home writer.
+The helper then copies the stopped data, checks hashes, SQLite and counts,
+starts the VPS service, and attaches a status-only proxy on the home Docker
+network. The stopped home container must stay stopped. The home monitoring
+deployment helper rejects a stopped container. Remove Kuma from the home
+deployment inventory before retiring that container. Avoid manual Compose
+starts or any other redeployment of the old service.
+
+If activation fails, the helper attempts to stop the VPS writer and confirms
+it is no longer running before restarting home. On an ambiguous SSH failure
+inspect both hosts before any restart. For a later rollback, stop the VPS
+service from /srv/my-server/kuma-stage, preserve both copies and reconcile
+new history and configuration first. Remove only the temporary home relay
+`kuma-status-relay` and start the original home container after confirming
+the VPS is stopped. A partial VPS copy must be inspected and moved aside
+before retrying. The staged and final Compose projects deliberately share
+the same project, bridge, service name and data directory. After final
+activation use the full stack file and retire the temporary relay once
+public DNS points to the VPS.

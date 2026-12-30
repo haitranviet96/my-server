@@ -16,4 +16,7 @@ bash -n backup/backup.sh
 bash -n backup/probe.sh
 bash -n backup/kuma-snapshot.sh
 bash -n backup/kuma-rehearse.sh
+bash -n kuma/handoff.sh
+docker compose -f kuma/compose.yml config --quiet
+caddy validate --config kuma/Caddyfile --adapter caddyfile
 ansible-playbook -i inventory.yml playbook.yml --syntax-check
