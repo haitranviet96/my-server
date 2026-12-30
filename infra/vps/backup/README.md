@@ -111,3 +111,9 @@ external network, no published ports and no Docker logs. Invitations are
 disabled in the no-mail rehearsal. Production invitation settings stay
 unchanged. The checks cover boot, health, the domain and registration UI.
 Owner login and sync remain separate cutover checks.
+
+The service opens each live database using SQLite mode=ro as the owning
+application UID. The main database files are mounted read-only within
+the service. The app directories allow SQLite to coordinate WAL and
+shared-memory files. Only standalone copies use immutable mode. Temporary
+exports use private directories and the service's PrivateTmp namespace.

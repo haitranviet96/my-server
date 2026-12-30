@@ -127,3 +127,21 @@ before retrying. The staged and final Compose projects deliberately share
 the same project, bridge, service name and data directory. After final
 activation use the full stack file and retire the temporary relay once
 public DNS points to the VPS.
+
+## Post-activation backup repair and seven-host routing
+
+For an already activated stack with the dedicated home gateway, run
+`bash infra/vps/repair-live.sh` from the NixOS checkout as the owner.
+The repair installs the backup unit and script, runs the real encrypted
+backup and requires the new verified restore receipt. It then validates
+and restarts only the home gateway, checks routes from a1arm and reloads
+VPS Caddy. It never runs the data handoff or changes DNS. The home gateway
+briefly interrupts remote media traffic. Receipts are stored privately
+under ~/.local/state/vps-repair.*.
+
+Frigate uses the existing home Caddy HTTPS site with its trusted hostname
+and authenticated 8971 upstream. Retain that internal site and DNS-01 TLS
+renewal when removing dynamic DNS. Its existing final local hop skips
+verification of Frigate's self-signed certificate. Keep port 5000 private.
+Home Assistant uses its existing LAN endpoint. Verify live camera playback,
+both logins and Home Assistant WebSockets after public TLS is issued.

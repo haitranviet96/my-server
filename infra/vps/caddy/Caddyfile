@@ -21,6 +21,6 @@ up.haivita.top {
 }
 
 # Caddy preserves the original Host header for HTTP upstreams.
-image.haivita.top, jellyfin.haivita.top, seerr.haivita.top {
+image.haivita.top, jellyfin.haivita.top, seerr.haivita.top, frigate.haivita.top, home.haivita.top {
 	reverse_proxy http://{$HOME_TAILNET_IP}:9080
 }

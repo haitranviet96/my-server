@@ -23,9 +23,14 @@ if ! grep -Eq '^rclone:[^:[:space:]]+:[^[:space:]]+$' "$RESTIC_REPOSITORY_FILE";
   exit 1
 fi
 
-# A private staging area keeps the application directories read-only throughout.
+# Keep exports outside the live trees. The service gives each app access to its WAL sidecars.
 work=$(mktemp -d /var/tmp/my-server-backup.XXXXXXXX)
-trap 'rm -rf -- "$work"' EXIT
+export_dir=
+cleanup() {
+  if [[ -n $export_dir ]]; then rm -rf -- "$export_dir"; fi
+  rm -rf -- "$work"
+}
+trap cleanup EXIT
 cd "$work"
 stage_app() {
   local app=$1 db=$2
@@ -34,10 +39,32 @@ stage_app() {
     echo "Missing or unexpected SQLite path $src" >&2
     exit 1
   fi
-  sqlite3 -readonly -batch -bail "$src" '.timeout 10000' ".backup $db"
+  local uid=$3
+  [[ $(stat -c '%u:%g' "$src") == "$uid:$uid" ]] || {
+    echo "Unexpected $app database ownership" >&2
+    exit 1
+  }
+  echo "Exporting $app SQLite database"
+  export_dir=$(mktemp -d /var/tmp/my-server-export.XXXXXXXX)
+  chown "$uid:$uid" "$export_dir"
+  # Use the app identity for SQLite locks. Never use immutable on a live database.
+  setpriv --reuid="$uid" --regid="$uid" --clear-groups python3 -I - "$src" "$export_dir/$db" <<'PYTHON'
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import sys
+
+src, dest = map(Path, sys.argv[1:])
+with closing(sqlite3.connect(src.as_uri() + "?mode=ro", uri=True, timeout=10)) as live:
+    live.execute("PRAGMA trusted_schema=OFF")
+    with closing(sqlite3.connect(dest)) as copy:
+        live.backup(copy, pages=2048)
+PYTHON
+  [[ -s "$export_dir/$db" && ! -L "$export_dir/$db" ]]
   rsync -a --no-devices --no-specials --exclude="/$db" --exclude="/$db-*" "$data/$app/" "$app/"
-  chown --reference="$src" "$db"
-  mv "$db" "$app/$db"
+  mv "$export_dir/$db" "$app/$db"
+  rmdir "$export_dir"
+  export_dir=
 }
 
 check_data() {
@@ -56,8 +83,8 @@ check_data() {
   done
 }
 
-stage_app vaultwarden db.sqlite3
-stage_app uptime-kuma kuma.db
+stage_app vaultwarden db.sqlite3 19001
+stage_app uptime-kuma kuma.db 19002
 install -m 0600 /etc/my-server/vaultwarden.env vaultwarden.env
 check_data .
 

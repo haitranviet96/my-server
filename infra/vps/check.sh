@@ -21,6 +21,8 @@ bash -n backup/vault-arm.sh
 bash -n kuma/handoff.sh
 bash -n cutover.sh
 bash -n verify-live.sh
+bash -n repair-live.sh
+ansible-playbook -i inventory.yml repair.yml --syntax-check
 caddy validate --config home-gateway.Caddyfile --adapter caddyfile
 docker compose -f kuma/compose.yml config --quiet
 caddy validate --config kuma/Caddyfile --adapter caddyfile

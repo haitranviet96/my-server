@@ -1,0 +1,67 @@
+---
+- name: Repair the existing backup service and refresh public routes
+  hosts: a1arm
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install updated backup helper and unit
+      ansible.builtin.import_tasks: backup/tasks.yml
+      tags: [backup]
+
+    - name: Validate and reload the existing proxy only
+      tags: [routes]
+      block:
+        - name: Require the protected home routes
+          ansible.builtin.uri:
+            url: "http://{{ home_tailnet_ip }}:9080{{ item.path }}"
+            headers:
+              Host: "{{ item.host }}.haivita.top"
+            use_proxy: false
+            follow_redirects: none
+            status_code: "{{ item.status }}"
+            timeout: 8
+          loop:
+            - { host: frigate, path: /api/config, status: 401 }
+            - { host: home, path: /api/, status: 401 }
+            - { host: image, path: /api/server/ping, status: 200 }
+            - { host: jellyfin, path: /health, status: 200 }
+            - { host: seerr, path: /api/v1/settings/public, status: 200 }
+            - { host: vault, path: /alive, status: 404 }
+            - { host: unknown, path: /, status: 404 }
+          retries: 3
+          delay: 2
+
+        - name: Check candidate inside the existing Caddy container
+          ansible.builtin.command:
+            cmd: docker compose exec -T caddy caddy validate --config - --adapter caddyfile
+            chdir: /srv/my-server
+            stdin: "{{ lookup('file', playbook_dir + '/caddy/Caddyfile') }}"
+          changed_when: false
+
+        - name: Save previous Caddyfile and install candidate
+          ansible.builtin.copy:
+            src: caddy/Caddyfile
+            dest: /srv/my-server/caddy/Caddyfile
+            owner: root
+            group: root
+            mode: "0644"
+            backup: true
+          register: installed
+
+        - name: Reload Caddy
+          ansible.builtin.command:
+            cmd: docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+            chdir: /srv/my-server
+          changed_when: installed.changed
+      rescue:
+        - name: Restore original file if replacement failed
+          ansible.builtin.copy:
+            src: "{{ installed.backup_file }}"
+            remote_src: true
+            dest: /srv/my-server/caddy/Caddyfile
+            mode: "0644"
+          when: installed.backup_file is defined
+
+        - name: Stop after a route failure
+          ansible.builtin.fail:
+            msg: Check the gateway or Caddy reload before changing DNS.

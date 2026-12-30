@@ -14,7 +14,10 @@ systemctl is-active snap.anbox-cloud-appliance.daemon
 systemctl is-active my-server-backup.timer
 cursor=$(journalctl -n 0 --show-cursor --no-pager | sed -n 's/^-- cursor: //p')
 test -n "$cursor"
-systemctl start my-server-backup.service
+if ! systemctl start my-server-backup.service; then
+  journalctl -u my-server-backup.service --after-cursor="$cursor" --no-pager -o cat | grep -E "^(Exporting |Unexpected |Missing |SQLite |sqlite3\.|PermissionError:|FileNotFoundError:|OSError:|OperationalError:)" >&2 || true
+  exit 1
+fi
 journalctl -u my-server-backup.service --after-cursor="$cursor" --no-pager -o cat | grep '^Verified VPS restore of '
 REMOTE
 grep -Eq '^Verified VPS restore of [0-9a-f]{64}$' "$log/vps-health" || {

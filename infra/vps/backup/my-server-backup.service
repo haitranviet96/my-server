@@ -17,3 +17,6 @@ ProtectSystem=strict
 # Allow rclone to persist refreshed OAuth tokens.
 ReadWritePaths=/etc/my-server-backup
 NoNewPrivileges=true
+# SQLite needs a writable directory when it has to create WAL sidecars.
+ReadWritePaths=/srv/my-server/vaultwarden /srv/my-server/uptime-kuma
+ReadOnlyPaths=/srv/my-server/vaultwarden/db.sqlite3 /srv/my-server/uptime-kuma/kuma.db
