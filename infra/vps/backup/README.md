@@ -90,3 +90,24 @@ in RAM. It checks the checksum, SQLite integrity, published page and APIs.
 The container has no external network, published ports or restart policy.
 Compare the reported counts to the source receipt. The image stays cached.
 Leave home monitoring active. Use a fresh stopped-source copy for cutover.
+
+## Vaultwarden ARM rehearsal
+
+On the home host, run the following with a received read-only snapshot
+containing a standalone database export. Substitute its snapshot name.
+
+```bash
+bash infra/vps/backup/vault-rehearse.sh home.20261230T0200 --check
+bash infra/vps/backup/vault-rehearse.sh home.20261230T0200 --arm
+```
+
+The first command checks the local backup only. The second streams the
+database and matching private signing key over SSH to a1arm. It runs the
+owner's privileged helper on the VPS. The copy is unpacked in private tmpfs
+and removed on exit. No production configuration or mail credentials are
+included. This test refuses snapshots with attachment rows. Use a complete
+restore procedure if attachments exist. The isolated container has no
+external network, no published ports and no Docker logs. Invitations are
+disabled in the no-mail rehearsal. Production invitation settings stay
+unchanged. The checks cover boot, health, the domain and registration UI.
+Owner login and sync remain separate cutover checks.
