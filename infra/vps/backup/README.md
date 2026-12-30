@@ -2,6 +2,38 @@
 
 Enable `vps_backup_enabled: true` in the VPS playbook **after** migrating both applications. The timer runs once a day at 02:30 Vietnam time and catches up after a missed run. Setting the flag back to false skips installation. Disable the installed timer explicitly with `systemctl disable --now my-server-backup.timer` to stop future runs.
 
+## Before migration
+
+Run this from the repository root to install only the tools, private directory
+and recovery probe. This step leaves the apps and backup timer unchanged.
+
+```bash
+ansible-playbook -i infra/vps/inventory.yml infra/vps/playbook.yml --limit a1arm --tags backup_prepare
+```
+
+Prepare the three files below. Use a new dedicated location for a new
+repository. Initialize it once with `restic init` after exporting the
+three variables in the restore instructions. For an existing repository
+use `restic snapshots` to confirm access. Investigate any error before
+attempting initialization.
+
+On the VPS as root, run `/usr/local/sbin/my-server-backup-probe`.
+It uploads 64 KiB of random data under the separate tag `vps-recovery-test`,
+restores without cache and prints the snapshot ID and SHA-256 digest.
+Keep this small snapshot for recovery checks. No app files are involved.
+
+On an independent Linux machine with Bash, Restic, rclone and GNU coreutils,
+use the recovery copy of the three files in a private absolute directory
+owned by the current user with the same modes. From the repository root run
+
+```bash
+bash infra/vps/backup/probe.sh "$HOME/.config/vps-recovery" SNAPSHOT_ID SHA256
+```
+
+Supply both values from the VPS output. This invocation only restores.
+A matching digest verifies recovery access. Repeat the production restore
+checks below after migrating both databases.
+
 ## Prerequisites
 
 As root, prepare `/etc/my-server-backup` with mode `0700`. Install these three nonempty root-owned files with mode `0600`. Keep an independent, secure copy of the recovery credentials outside the VPS.

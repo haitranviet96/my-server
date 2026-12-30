@@ -13,4 +13,5 @@ fi
 caddy validate --config caddy/Caddyfile --adapter caddyfile
 python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("preflight.py").read_text())'
 bash -n backup/backup.sh
+bash -n backup/probe.sh
 ansible-playbook -i inventory.yml playbook.yml --syntax-check

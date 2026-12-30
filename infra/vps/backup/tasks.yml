@@ -14,11 +14,6 @@
     backup_files.stat.uid != 0 or backup_files.stat.mode != '0600' or
     backup_files.stat.size == 0
 
-- name: Install backup tools
-  ansible.builtin.apt:
-    name: [jq, rclone, restic, rsync, sqlite3]
-    state: present
-
 - name: Install VPS backup and restore checks
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/backup/{{ item.src }}"

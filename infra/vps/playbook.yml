@@ -116,6 +116,11 @@
         - { path: "{{ stack }}/vaultwarden", uid: "19001" }
         - { path: "{{ stack }}/uptime-kuma", uid: "19002" }
 
+    - name: Prepare backup tools independently of app migration
+      ansible.builtin.import_tasks: backup/prepare.yml
+      tags: [backup_prepare]
+      when: vps_backup_enabled | default(false) | bool or 'backup_prepare' in ansible_run_tags
+
     - name: Install daily backups
       ansible.builtin.import_tasks: backup/tasks.yml
       when: vps_backup_enabled | default(false) | bool
