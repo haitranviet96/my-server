@@ -4,6 +4,9 @@
   become: true
   vars:
     stack: /srv/my-server
+    anbox_listeners:
+      - snap.anbox-cloud-appliance.nats-server.service
+      - snap.anbox-cloud-appliance.daemon.service
   tasks:
     - name: Check the intended platform
       ansible.builtin.assert:
@@ -19,6 +22,38 @@
       register: ingress
       changed_when: false
       check_mode: false
+
+    - name: Wait for the Tailscale address before starting the Anbox listeners
+      tags: [anbox_boot]
+      block:
+        - name: Verify the current services before modifying their next boot
+          ansible.builtin.command:
+            argv: [systemctl, is-active, "{{ item }}"]
+          changed_when: false
+          check_mode: false
+          loop: "{{ anbox_listeners }}"
+
+        - name: Create systemd drop-in directories for the two listeners
+          ansible.builtin.file:
+            path: "/etc/systemd/system/{{ item }}.d"
+            state: directory
+            mode: "0755"
+          loop: "{{ anbox_listeners }}"
+
+        - name: Install the bounded address wait without editing snap units
+          ansible.builtin.copy:
+            src: anbox-tailscale.conf
+            dest: "/etc/systemd/system/{{ item }}.d/50-my-server-tailscale.conf"
+            owner: root
+            group: root
+            mode: "0644"
+          loop: "{{ anbox_listeners }}"
+          register: anbox_dropins
+
+        - name: Reload unit definitions without restarting Anbox
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+          when: anbox_dropins.changed
 
     - name: Preserve the existing Anbox and LXD forwarding policy before Docker starts
       ansible.builtin.file:

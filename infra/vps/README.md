@@ -7,6 +7,16 @@ public `haivita` status page. Immich, Jellyfin and Seerr still run at home.
 From the repository root, run `bash infra/vps/check.sh` with Ansible Core,
 Docker Compose v2, Python 3 and Caddy 2 installed. This only validates files.
 
+## Anbox boot order
+
+The appliance daemon and NATS bind Tailscale TCP 443 and 4004. Both must be
+healthy before provisioning. The playbook adds a 60-second IPv4 address wait
+for those two services on future starts. It reloads systemd without restarting
+the running services. To apply only this fix, use the playbook with
+`--tags anbox_boot`. To revert it, remove only `50-my-server-tailscale.conf`
+from those two unit drop-in directories and reload systemd. Check
+`amc list` and `lxc list --all-projects` after the next reboot.
+
 ## Prepare
 
 1. Verify SSH, Tailscale and provider console access. Record the current Anbox
