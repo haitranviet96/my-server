@@ -50,31 +50,37 @@ from those two unit drop-in directories and reload systemd. Check
    from the home automation inventory and disable the home vault export
    before retiring their home data directories.
 
-## Cut over
+## Combined cutover after Kuma migration
 
-1. Record the exact installed Vaultwarden and Kuma versions and verify their
-   Arm images. Stop both home writers before the final copy. Copy each entire
-   data directory to `/srv/my-server/{vaultwarden,uptime-kuma}` respectively,
-   including keys, attachments and Kuma's DB config. Set ownership to
-   `19001:19001` for Vaultwarden and `19002:19002` for Kuma, with mode
-   `0700` on both data directories. Keep the home copies stopped and intact.
-2. Provision `/etc/my-server/vaultwarden.env` from SOPS outside Git with root
-   ownership and mode `0600`. Check migrated Vaultwarden settings for the
-   public HTTPS domain and disabled signups. Verify the Kuma status page
-   has slug `haivita` and is published. Prepare the [daily backup](backup/)
-   credentials before enabling the timer.
-3. Set the three shell variables below to the actual values. Use numeric
-   versions such as `1.x.y` and `2.x.y`. The playbook checks both SQLite
-   databases, the home gateway and the configuration before startup.
+Run from the NixOS checkout after the isolated ARM vault restore, with
+access to the provider console and DNS. Confirm the VPS public address,
+Oracle TCP 80 and 443 ingress and the tailnet policy before stopping home.
+Keep TCP 3001 private. Pause competing deployments. Do not combine the
+standalone home gateway below with the optional tailnet.yml binding on
+the same port.
 
-   ```sh
-   ansible-playbook -i infra/vps/inventory.yml infra/vps/playbook.yml \
-     -e vps_activate=true -e vps_backup_enabled=true \
-     -e "home_tailnet_ip=$HOME_TAILNET_IP" \
-     -e "vaultwarden_version=$VAULTWARDEN_VERSION" -e "kuma_version=$KUMA_VERSION"
-   ```
+```bash
+bash infra/vps/cutover.sh --live
+```
 
-4. Point only `vault`, `up`, `image`, `jellyfin` and `seerr` under
+The default `--check` mode reads configuration and validates syntax only.
+Live mode records the current DNS answers in a private state directory.
+Save the Cloudflare record and proxy settings separately for rollback.
+The script keeps the current home proxy and starts a separate restricted
+gateway on the home Tailscale IP, port 9080. It checks all three media
+routes and denies other hosts before stopping home Vaultwarden. It copies
+the stopped data, including the signing key, saved settings and any WAL,
+omitting the stale standalone export, transient export workspace and
+shared-memory index. It checks hashes, SOPS settings and SQLite, runs the
+existing Ansible activation with backups enabled and requires a fresh
+verified restore. No DNS or provider settings are changed.
+
+If the transfer fails before activation, the helper tries to restart home.
+Inspect the partial VPS files before retrying. Once activation begins it
+leaves home stopped on errors. Check VPS state and reconcile writes before
+rollback. Keep the old data until the new service has passed login and sync.
+
+Point only `vault`, `up`, `image`, `jellyfin` and `seerr` under
    `haivita.top` at the VPS. Use DNS-only records for direct TLS issuance
    and remove stale AAAA records. Allow for a short outage while DNS and
    certificates converge. Verify vault login and sync, Kuma history,

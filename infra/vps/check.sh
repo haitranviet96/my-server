@@ -19,6 +19,8 @@ bash -n backup/kuma-rehearse.sh
 bash -n backup/vault-rehearse.sh
 bash -n backup/vault-arm.sh
 bash -n kuma/handoff.sh
+bash -n cutover.sh
+caddy validate --config home-gateway.Caddyfile --adapter caddyfile
 docker compose -f kuma/compose.yml config --quiet
 caddy validate --config kuma/Caddyfile --adapter caddyfile
 ansible-playbook -i inventory.yml playbook.yml --syntax-check
