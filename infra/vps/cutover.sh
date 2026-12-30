@@ -127,18 +127,5 @@ stage=activation
 echo 'Transfer verified. Activating VPS stack and scheduled backups.'
 "${play[@]}" -e vps_activate=true -e vps_backup_enabled=true -e "home_tailnet_ip=$HOME_TAILNET_IP" \
   -e "vaultwarden_version=$VAULTWARDEN_VERSION" -e "kuma_version=$KUMA_VERSION"
-"${remote[@]}" 'sudo -n bash -se' <<'REMOTE' |tee "$log/vps-health"
-set -euo pipefail
-cd /srv/my-server
-docker compose exec -T vaultwarden curl -fsS http://127.0.0.1:80/api/config |
-  jq -e '.environment.vault=="https://vault.haivita.top" and .settings.disableUserRegistration == true' >/dev/null
-docker compose ps --format '{{.Service}} {{.Status}}'
-systemctl is-active snap.anbox-cloud-appliance.daemon
-systemctl is-active my-server-backup.timer
-cursor=$(journalctl -n 0 --show-cursor --no-pager | sed -n 's/^-- cursor: //p')
-test -n "$cursor"
-systemctl start my-server-backup.service
-journalctl -u my-server-backup.service --after-cursor="$cursor" --no-pager -o cat | grep '^Verified VPS restore of '
-
-REMOTE
+bash infra/vps/verify-live.sh "$log"
 echo 'PASS VPS activated and restore verified. DNS is unchanged.'

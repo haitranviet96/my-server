@@ -9,7 +9,11 @@ FAKE = r"""#!/usr/bin/env bash
 echo "${0##*/} $*" >> "$HOME/events"
 case "${0##*/} $*" in
   "ssh "*"tailscale ip -4") echo 100.64.0.2 ;;
-  "ssh "*) cat >/dev/null; [[ $FAIL != backup || "$*" != *"bash -se" || ! -e $HOME/activated ]] ;;
+  "ssh "*) cat >/dev/null
+    if [[ -e $HOME/activated ]]; then
+      [[ $FAIL != backup ]] || exit 1
+      if [[ $FAIL != empty ]]; then printf 'Verified VPS restore of %064d\n' 1; fi
+    fi ;;
   "tailscale "*) echo 100.64.0.1 ;;
   "sops "*) echo ADMIN_TOKEN=dummy ;;
   "docker compose "*) echo '{"services":{"vaultwarden":{"environment":{"ADMIN_TOKEN":"dummy"}}}}' ;;
@@ -61,7 +65,7 @@ class VaultCutoverTest(unittest.TestCase):
         self.assertNotIn("vps_activate=true", events)
 
     def test_no_restart_after_activation_attempt(self):
-        for failure in ("activation", "backup", ""):
+        for failure in ("activation", "backup", "empty", ""):
             events = self.simulate(failure)
             self.assertLess(events.index("docker stop"), events.index("rsync -rtp"))
             self.assertLess(events.index("sha256sum"), events.index("vps_activate=true"))
