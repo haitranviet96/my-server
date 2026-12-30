@@ -68,3 +68,25 @@ sqlite3 -readonly "$recovery/uptime-kuma/kuma.db" 'PRAGMA integrity_check'
 ```
 
 Both checks must print `ok`. Stop both apps and preserve the old directories for rollback. Replace the complete `vaultwarden` and `uptime-kuma` directories under `/srv/my-server` with the restored copies owned by `19001:19001` and `19002:19002` respectively with mode `0700` on the two data directories. Never merge old SQLite WAL or SHM files into the restored directories. Restore `vaultwarden.env` to `/etc/my-server/` with owner root and mode `0600`. Restart the apps, test a vault login and attachment download, and check Kuma monitors before retiring the previous copies.
+
+## Rehearse Kuma before cutover
+
+On NixOS with Restic, jq, Python 3 and Docker available, run
+`bash infra/vps/backup/kuma-snapshot.sh`. This takes an online SQLite
+backup and copies supporting files into private RAM storage. The active
+error log and SQLite sidecars are excluded. It stores a separate encrypted
+`kuma-rehearsal` snapshot and prints the full ID and database checksum.
+Keep this receipt private. This snapshot is outside daily retention.
+Review its retention after the first verified production backups.
+
+From the same checkout, substitute the two values from that receipt and run
+
+```bash
+ssh -T a1arm 'sudo -n bash -s -- SNAPSHOT_ID DATABASE_SHA256' < infra/vps/backup/kuma-rehearse.sh
+```
+
+The VPS pulls the matching ARM image and restores to a disposable directory
+in RAM. It checks the checksum, SQLite integrity, published page and APIs.
+The container has no external network, published ports or restart policy.
+Compare the reported counts to the source receipt. The image stays cached.
+Leave home monitoring active. Use a fresh stopped-source copy for cutover.
