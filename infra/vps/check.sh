@@ -6,6 +6,12 @@ cd "$(dirname "$0")"
 export VPS_INGRESS_IP=192.0.2.10 HOME_TAILNET_IP=100.64.0.1 VPS_TAILNET_IP=100.64.0.2
 export VAULTWARDEN_VERSION=1.37.5 KUMA_VERSION=2.2.1 VAULTWARDEN_ENV_FILE=/dev/null
 docker compose -f compose.yml config --format json | python3 -B check_bindings.py
+VPS_INGRESS_IPV6=2001:db8::20 docker compose -f compose.yml -f compose.ipv6.yml config --format json |
+  python3 -B check_bindings.py --dual-stack
+if env -u VPS_INGRESS_IPV6 docker compose --env-file /dev/null -f compose.yml -f compose.ipv6.yml config --quiet 2>/dev/null; then
+  echo "Missing IPv6 address accepted" >&2
+  exit 1
+fi
 if env -u VPS_INGRESS_IP docker compose --env-file /dev/null -f compose.yml config --quiet 2>/dev/null; then
   echo "Refusing an implicit wildcard Caddy binding" >&2
   exit 1
@@ -20,6 +26,7 @@ bash -n backup/vault-rehearse.sh
 bash -n backup/vault-arm.sh
 bash -n kuma/handoff.sh
 bash -n cutover.sh
+bash -n enable-ipv6.sh
 bash -n verify-live.sh
 bash -n repair-live.sh
 ansible-playbook -i inventory.yml repair.yml --syntax-check

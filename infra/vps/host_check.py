@@ -55,7 +55,15 @@ def check_ports(addr, lines, existing):
         require(host != addr or (proto, port) in existing, f"Occupied Caddy port {proto}/{port}")
 
 
-def existing_bindings(addr):
+def public_v6(addresses):
+    return {str(ipaddress.IPv6Address(a["local"]))
+            for link in addresses if link.get("ifname") == "enp0s6"
+            for a in link.get("addr_info", []) if a.get("scope") == "global"
+            and ipaddress.IPv6Address(a["local"]).is_global
+            and not any(a.get(k) for k in ("temporary", "tentative", "deprecated", "dadfailed"))}
+
+
+def existing_bindings(addr, ipv6):
     if not Path("/var/run/docker.sock").exists():
         return set()
     ids = subprocess.check_output([
@@ -67,6 +75,8 @@ def existing_bindings(addr):
             "docker", "inspect", "-f", "{{json .NetworkSettings.Ports}}", cid]))
         for key, entries in ports.items():
             for item in entries or []:
+                if item["HostIp"] in ipv6:
+                    continue
                 require(item["HostIp"] == addr, "Review existing gateway bindings before proceeding")
                 bindings.add((key.split("/")[1], item["HostPort"]))
     return bindings
@@ -85,7 +95,8 @@ def main():
     addr = ingress(ip("route", "show", "default"), ip("addr", "show"))
     check_routes(ip("route", "show", "table", "all"))
     check_ports(addr, subprocess.check_output(["ss", "-H", "-lntu"], text=True).splitlines(),
-                existing_bindings(addr))
+                existing_bindings(addr, public_v6(json.loads(subprocess.check_output(
+                    ["ip", "-j", "-6", "addr", "show", "dev", "enp0s6"])))))
     print(addr)
 
 

@@ -145,3 +145,20 @@ renewal when removing dynamic DNS. Its existing final local hop skips
 verification of Frigate's self-signed certificate. Keep port 5000 private.
 Home Assistant uses its existing LAN endpoint. Verify live camera playback,
 both logins and Home Assistant WebSockets after public TLS is issued.
+
+## Public IPv6
+
+After assigning a global unicast address to enp0s6 and checking the IPv6
+route and OCI ingress rules, run `bash infra/vps/enable-ipv6.sh ADDRESS`
+from the NixOS repository root. Supply the assigned host address without a
+CIDR suffix. This installs compose.override.yml in /srv/my-server, recreates
+only Caddy with its cached image, and retains the IPv4 mappings. Use plain
+`docker compose` there so the override loads automatically. The existing
+Tailscale listener and the app data directories are unchanged.
+
+On a VPS-local health failure the helper restores IPv4. If an external test
+fails after local checks passed, the bindings stay for diagnosis and DNS
+remains unchanged. Check OCI IPv6 rules, Ubuntu firewall and Docker proxy
+support. Check outbound IPv6 separately. Publish apex and wildcard AAAA only
+after external HTTPS passes. Before removing the override, withdraw AAAA
+and allow caches to expire. Do not reuse the old residential IPv6 address.

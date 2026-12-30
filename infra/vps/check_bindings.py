@@ -2,7 +2,7 @@
 import json
 import sys
 
-from host_check import check_ports, check_routes, ingress, require
+from host_check import check_ports, check_routes, ingress, public_v6, require
 
 
 def rejected(fn, *args):
@@ -19,7 +19,11 @@ addr = "192.0.2.10"
 tail = "100.64.0.2"
 actual = sorted((name, port["host_ip"], int(port["published"]), port["target"], port["protocol"])
                 for name, service in services.items() for port in service.get("ports", []))
-require(actual == sorted([
+extra = []
+if "--dual-stack" in sys.argv:
+    extra = [("caddy", "2001:db8::20", port, port, proto)
+             for port, proto in [(80, "tcp"), (443, "tcp"), (443, "udp")]]
+require(actual == sorted(extra + [
     ("caddy", addr, 80, 80, "tcp"), ("caddy", addr, 443, 443, "tcp"),
     ("caddy", addr, 443, 443, "udp"), ("uptime-kuma", tail, 3001, 3001, "tcp"),
 ]), "Unexpected exposure")
@@ -43,3 +47,10 @@ for host in ("0.0.0.0", "[::]", "*", addr):
     rejected(check_ports, addr, [f"tcp LISTEN 0 100 {host}:443 *:*"], set())
     rejected(check_ports, addr, [f"udp UNCONN 0 100 {host}:443 *:*"], set())
 print("VPS bindings, identities and conflict checks passed")
+
+v6 = [{"ifname": "enp0s6", "addr_info": [
+    {"scope": "global", "local": "2603:c024:4527:f00::1"},
+    {"scope": "global", "local": "2603:c024:4527:f00::2", "temporary": True},
+    {"scope": "global", "local": "fd00::1"},
+    {"scope": "link", "local": "fe80::1"}]}]
+require(public_v6(v6) == {"2603:c024:4527:f00::1"}, "Unexpected public IPv6 selection")
