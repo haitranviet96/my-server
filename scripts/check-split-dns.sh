@@ -20,19 +20,24 @@ check() {
   fi
 }
 
-for client in 192.168.1.122 100.109.243.34; do
+ula=fd4f:7519:975:1::122
+for client in 192.168.1.122 100.109.243.34 "$ula"; do
+  expected_ip=$client
+  # IPv6 DNS transport uses the same home Caddy IPv4 answer.
+  if [[ $client == "$ula" ]]; then expected_ip=192.168.1.122; fi
   server=$client
   port=53
   if [[ ${1:-} == --test ]]; then
     server=127.0.0.1
     port=15537
+    if [[ $client == "$ula" ]]; then server=::1; client=::1; fi
   fi
   for site in bazarr disk file frigate glances home image jellyfin mon portainer prowlarr qbit radarr seerr sonarr speed up; do
-    check "$site" A "$client"
+    check "$site" A "$expected_ip"
     check "$site" AAAA ""
     check "$site" HTTPS ""
   done
-  check jellyfin A "$client" +tcp
+  check jellyfin A "$expected_ip" +tcp
   check vault A 168.138.187.20
   check vault AAAA 2603:c024:4527:f00:0:bde9:1031:452f
   echo "PASS $client TCP/UDP, 17 private routes and public Vaultwarden"
