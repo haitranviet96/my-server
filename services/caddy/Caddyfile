@@ -101,7 +101,6 @@ frigate.haivita.top {
 			seerr.haivita.top seerr:5055
 			prowlarr.haivita.top prowlarr:9696
 			qbit.haivita.top qbittorrent:8080
-			up.haivita.top uptime-kuma:3001
 			portainer.haivita.top portainer:9000
 			home.haivita.top 192.168.1.144:8123
 			default ""
