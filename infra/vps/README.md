@@ -27,7 +27,7 @@ from those two unit drop-in directories and reload systemd. Check
    Docker. Allow inbound TCP 80 and 443 and UDP 443 only for the intended
    public gateway. Do not rely on UFW alone for Docker published ports.
    Restrict Kuma TCP 3001 to management devices on the tailnet. Restrict the
-   VPS to the home gateway on TCP 9080 in the tailnet access policy.
+   VPS to the gateway on TCP 9080 and private HTTPS checks on TCP 443.
 3. Run `ansible-playbook -i infra/vps/inventory.yml infra/vps/playbook.yml`
    only during the approved provisioning window. The playbook prepares the
    host and leaves the stack stopped. It checks enp0s6, selects its local
@@ -162,3 +162,20 @@ remains unchanged. Check OCI IPv6 rules, Ubuntu firewall and Docker proxy
 support. Check outbound IPv6 separately. Publish apex and wildcard AAAA only
 after external HTTPS passes. Before removing the override, withdraw AAAA
 and allow caches to expire. Do not reuse the old residential IPv6 address.
+
+## Private Kuma checks after public DNS cutover
+
+From the home checkout run `bash infra/vps/kuma/routes.sh` as the owner.
+The helper checks the live HTTPS monitor inventory, compares rendered Compose
+settings and replaces only Kuma using its existing image. The eleven private
+names use home Caddy over Tailscale TCP 443. Allow this route as well as the
+gateway on TCP 9080. Public names still use the VPS. No monitor credentials,
+HTTP success criteria, DNS records or database rows are edited by the helper.
+
+A startup or resolver failure restores the saved Compose file and starts Kuma
+again. For later rollback, check for subsequent edits, restore the printed
+backup as /srv/my-server/compose.yml and run
+`docker compose up -d --no-deps --pull never --wait uptime-kuma` there.
+The age and status report is a separate check. Investigate stale or failed
+monitors before claiming recovery. In the private dashboard pause the retired
+WUD and dashboard checks and remove them from the public page, retaining history.

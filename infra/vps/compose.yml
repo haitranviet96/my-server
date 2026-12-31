@@ -34,6 +34,19 @@ services:
   uptime-kuma:
     image: louislam/uptime-kuma:${KUMA_VERSION:?Use the migrated Uptime Kuma version}
     user: "19002:19002"
+    # Preserve HTTPS hostnames for private checks. Public checks use normal DNS.
+    extra_hosts:
+      file.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      radarr.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      sonarr.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      bazarr.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      prowlarr.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      qbit.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      glances.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      speed.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      disk.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      mon.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      portainer.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
     restart: unless-stopped
     ports:
       - "${VPS_TAILNET_IP:?Set the VPS Tailscale IPv4 address}:3001:3001"

@@ -15,6 +15,14 @@ def rejected(fn, *args):
 
 config = json.load(sys.stdin)
 services = config["services"]
+private = "file radarr sonarr bazarr prowlarr qbit glances speed disk mon portainer".split()
+hosts = services["uptime-kuma"]["extra_hosts"]
+if isinstance(hosts, list):
+    hosts = dict(entry.replace("=", ":", 1).split(":", 1) for entry in hosts)
+require(hosts == {f"{name}.haivita.top": "100.64.0.1" for name in private},
+        "Unexpected private routes in Kuma")
+require(not any(s.get("extra_hosts") for n, s in services.items() if n != "uptime-kuma"),
+        "Private routes escaped Kuma")
 addr = "192.0.2.10"
 tail = "100.64.0.2"
 actual = sorted((name, port["host_ip"], int(port["published"]), port["target"], port["protocol"])

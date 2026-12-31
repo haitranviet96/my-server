@@ -25,6 +25,7 @@ bash -n backup/kuma-rehearse.sh
 bash -n backup/vault-rehearse.sh
 bash -n backup/vault-arm.sh
 bash -n kuma/handoff.sh
+bash -n kuma/routes.sh
 bash -n cutover.sh
 bash -n enable-ipv6.sh
 bash -n verify-live.sh
