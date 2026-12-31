@@ -74,6 +74,31 @@ in
     '';
   };
 
+  # Docker can restore containers before tailscaled has acquired its address.
+  # Only retry the existing gateway after this specific bind failure.
+  systemd.services.vps-home-gateway-recovery = {
+    description = "Recover the home gateway after a delayed Tailscale address";
+    wantedBy = [ "docker.service" ];
+    after = [
+      "docker-networks.service"
+      "tailscaled.service"
+    ];
+    requires = [ "docker-networks.service" ];
+    wants = [ "tailscaled.service" ];
+    partOf = [ "docker.service" ];
+    path = [
+      config.virtualisation.docker.package
+      pkgs.iproute2
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      Restart = "on-failure";
+      RestartSec = "10s";
+    };
+    script = builtins.readFile ./recover-gateway.sh;
+  };
+
   # Enable virtualization stack (KVM/QEMU)
   virtualisation.libvirtd = {
     enable = true;
