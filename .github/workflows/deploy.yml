@@ -9,7 +9,6 @@ on:
       - 'services/glances/**'
       - 'services/filebrowser/**'
       - 'services/scrutiny/**'
-      - 'services/uptime-kuma/**'
       - 'services/speedtest-tracker/**'
       - 'services/bazarr/**'
       - 'services/prowlarr/**'
@@ -19,7 +18,6 @@ on:
       - 'services/frigate/**'
       - 'services/jellyfin/**'
       - 'services/immich/**'
-      - 'services/vaultwarden/**'
       - 'services/seerr/**'
       - 'services/caddy/**'
       - 'services/netdata/**'
@@ -145,7 +143,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Check Immich and Vaultwarden without recreating them
+      - name: Check Immich without recreating containers
         shell: bash
         env:
           PROTECTED: ${{ needs.plan.outputs.protected }}
@@ -187,7 +185,7 @@ jobs:
           for service in "${services[@]}"; do
             case "$service" in
               flaresolverr|glances) bash scripts/deploy/helpers.sh "$service" ;;
-              filebrowser|scrutiny|uptime-kuma) bash scripts/deploy/monitoring.sh "$service" ;;
+              filebrowser|scrutiny) bash scripts/deploy/monitoring.sh "$service" ;;
               bazarr|prowlarr|qbittorrent|radarr|sonarr) bash scripts/deploy/media.sh "$service" ;;
               speedtest-tracker) continue ;;
               *) exit 1 ;;

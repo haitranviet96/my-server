@@ -1,0 +1,71 @@
+name: my-server-vps
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      HOME_TAILNET_IP: ${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}
+    ports:
+      - "${VPS_INGRESS_IP:?Set enp0s6 IPv4}:80:80"
+      - "${VPS_INGRESS_IP:?Set enp0s6 IPv4}:443:443"
+      - "${VPS_INGRESS_IP:?Set enp0s6 IPv4}:443:443/udp"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  vaultwarden:
+    image: vaultwarden/server:${VAULTWARDEN_VERSION:?Use the migrated Vaultwarden version}
+    user: "19001:19001"
+    restart: unless-stopped
+    env_file:
+      - ${VAULTWARDEN_ENV_FILE:-/etc/my-server/vaultwarden.env}
+    environment:
+      DOMAIN: https://vault.haivita.top
+      SIGNUPS_ALLOWED: "false"
+    volumes:
+      - type: bind
+        source: /srv/my-server/vaultwarden
+        target: /data
+        bind:
+          create_host_path: false
+
+  uptime-kuma:
+    image: louislam/uptime-kuma:${KUMA_VERSION:?Use the migrated Uptime Kuma version}
+    user: "19002:19002"
+    # Preserve HTTPS hostnames for private checks. Public checks use normal DNS.
+    extra_hosts:
+      file.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      radarr.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      sonarr.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      bazarr.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      prowlarr.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      qbit.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      glances.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      speed.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      disk.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      mon.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+      portainer.haivita.top: "${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}"
+    restart: unless-stopped
+    ports:
+      - "${VPS_TAILNET_IP:?Set the VPS Tailscale IPv4 address}:3001:3001"
+    volumes:
+      - type: bind
+        source: /srv/my-server/uptime-kuma
+        target: /app/data
+        bind:
+          create_host_path: false
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  default:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-myserver-vps
+    ipam:
+      config:
+        - subnet: 172.30.251.0/24

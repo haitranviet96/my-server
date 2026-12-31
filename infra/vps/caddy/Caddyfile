@@ -1,0 +1,26 @@
+vault.haivita.top {
+	@admin path /admin /admin/*
+	respond @admin 404
+	reverse_proxy vaultwarden:80 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+up.haivita.top {
+	redir / /status/haivita 302
+	@status {
+		method GET HEAD
+		path /status/haivita /status/haivita/rss /api/status-page/haivita /api/status-page/heartbeat/haivita /api/status-page/haivita/manifest.json /api/status-page/haivita/incident-history /assets/* /icon.svg /icon-*.png
+	}
+	handle @status {
+		reverse_proxy uptime-kuma:3001
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Caddy preserves the original Host header for HTTP upstreams.
+image.haivita.top, jellyfin.haivita.top, seerr.haivita.top, frigate.haivita.top, home.haivita.top {
+	reverse_proxy http://{$HOME_TAILNET_IP}:9080
+}

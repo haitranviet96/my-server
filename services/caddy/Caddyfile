@@ -1,19 +1,5 @@
 {
 	acme_dns cloudflare {$CLOUDFLARE_API_TOKEN}
-
-	dynamic_dns {
-		provider cloudflare {
-			api_token {$CLOUDFLARE_API_TOKEN}
-		}
-
-		domains {
-			haivita.top *
-			haivita.top @
-		}
-
-		check_interval 15m
-		ttl 15m
-	}
 }
 
 (cloudflare_site) {
@@ -73,13 +59,6 @@ mon.haivita.top {
 	reverse_proxy host.docker.internal:19999
 }
 
-vault.haivita.top {
-	import cloudflare_site
-	reverse_proxy vaultwarden {
-		header_up X-Real-IP {remote_host}
-	}
-}
-
 frigate.haivita.top {
 	import cloudflare_site
 	reverse_proxy host.docker.internal:8971 {
@@ -100,6 +79,19 @@ frigate.haivita.top {
 		respond 404
 	}
 
+	# Private Kuma access. Match the socket peer, never forwarded client headers.
+	@kuma host up.haivita.top
+	handle @kuma {
+		@private {
+			remote_ip 192.168.1.0/24 100.64.0.0/10
+			not remote_ip 100.65.7.33
+		}
+		handle @private {
+			reverse_proxy 100.65.7.33:3001
+		}
+		respond 404
+	}
+
 	# Subdomain mapping logic
 	@sub host *.haivita.top
 	handle @sub {
@@ -115,7 +107,6 @@ frigate.haivita.top {
 			seerr.haivita.top seerr:5055
 			prowlarr.haivita.top prowlarr:9696
 			qbit.haivita.top qbittorrent:8080
-			up.haivita.top uptime-kuma:3001
 			portainer.haivita.top portainer:9000
 			home.haivita.top 192.168.1.144:8123
 			default ""

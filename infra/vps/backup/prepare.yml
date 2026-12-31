@@ -1,0 +1,21 @@
+---
+- name: Install backup tools
+  ansible.builtin.apt:
+    name: [jq, rclone, restic, rsync, sqlite3]
+    state: present
+
+- name: Create private backup configuration directory
+  ansible.builtin.file:
+    path: /etc/my-server-backup
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the isolated repository check
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/backup/probe.sh"
+    dest: /usr/local/sbin/my-server-backup-probe
+    owner: root
+    group: root
+    mode: "0700"

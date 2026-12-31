@@ -1,0 +1,47 @@
+{
+	admin off
+	auto_https off
+}
+
+:9080 {
+	@other not remote_ip {$VPS_TAILNET_IP}/32
+	handle @other {
+		respond 404
+	}
+	@cameras host frigate.haivita.top
+	handle @cameras {
+		reverse_proxy https://caddy:443 {
+			header_up Host frigate.haivita.top
+			transport http {
+				tls_server_name frigate.haivita.top
+			}
+		}
+	}
+	@automation host home.haivita.top
+	handle @automation {
+		reverse_proxy 192.168.1.144:8123 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	@photos host image.haivita.top
+	handle @photos {
+		reverse_proxy immich_server:2283 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	@media host jellyfin.haivita.top
+	handle @media {
+		reverse_proxy jellyfin:8096 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	@requests host seerr.haivita.top
+	handle @requests {
+		reverse_proxy seerr:5055 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle {
+		respond 404
+	}
+}

@@ -1,0 +1,198 @@
+---
+- name: Prepare the Ubuntu VPS
+  hosts: a1arm
+  become: true
+  vars:
+    stack: /srv/my-server
+    anbox_listeners:
+      - snap.anbox-cloud-appliance.nats-server.service
+      - snap.anbox-cloud-appliance.daemon.service
+  tasks:
+    - name: Check the intended platform
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_major_version == '26'
+          - ansible_facts.architecture == 'aarch64'
+
+    - name: Verify ingress, port availability, app identities and network isolation
+      ansible.builtin.script:
+        cmd: host_check.py
+        executable: /usr/bin/python3
+      register: ingress
+      changed_when: false
+      check_mode: false
+
+    - name: Wait for the Tailscale address before starting the Anbox listeners
+      tags: [anbox_boot]
+      block:
+        - name: Verify the current services before modifying their next boot
+          ansible.builtin.command:
+            argv: [systemctl, is-active, "{{ item }}"]
+          changed_when: false
+          check_mode: false
+          loop: "{{ anbox_listeners }}"
+
+        - name: Create systemd drop-in directories for the two listeners
+          ansible.builtin.file:
+            path: "/etc/systemd/system/{{ item }}.d"
+            state: directory
+            mode: "0755"
+          loop: "{{ anbox_listeners }}"
+
+        - name: Install the bounded address wait without editing snap units
+          ansible.builtin.copy:
+            src: anbox-tailscale.conf
+            dest: "/etc/systemd/system/{{ item }}.d/50-my-server-tailscale.conf"
+            owner: root
+            group: root
+            mode: "0644"
+          loop: "{{ anbox_listeners }}"
+          register: anbox_dropins
+
+        - name: Reload unit definitions without restarting Anbox
+          ansible.builtin.systemd_service:
+            daemon_reload: true
+          when: anbox_dropins.changed
+
+    - name: Preserve the existing Anbox and LXD forwarding policy before Docker starts
+      ansible.builtin.file:
+        path: /etc/docker
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Initialize Docker network policy only on a fresh host
+      ansible.builtin.copy:
+        dest: /etc/docker/daemon.json
+        content: |
+          {"ip-forward-no-drop": true}
+        force: false
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Refuse conflicting Docker settings without overwriting them
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import json, sys
+            with open("/etc/docker/daemon.json") as stream:
+                sys.exit(0 if json.load(stream).get("ip-forward-no-drop") is True else 1)
+      changed_when: false
+
+    - name: Detect an existing Docker Compose plugin
+      ansible.builtin.command: docker compose version
+      register: compose_version
+      changed_when: false
+      failed_when: false
+
+    - name: Install Ubuntu Docker packages on a fresh system
+      ansible.builtin.apt:
+        name: [docker.io, docker-compose-v2]
+        update_cache: true
+        cache_valid_time: 3600
+      when: compose_version.rc | default(1) != 0
+
+    - name: Enable Docker
+      ansible.builtin.systemd_service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create restricted service directories
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.uid }}"
+        group: "{{ item.uid }}"
+        mode: "{{ item.mode | default('0700') }}"
+      loop:
+        - { path: /etc/my-server, uid: "0" }
+        - { path: "{{ stack }}", uid: "0", mode: "0711" }
+        - { path: "{{ stack }}/vaultwarden", uid: "19001" }
+        - { path: "{{ stack }}/uptime-kuma", uid: "19002" }
+
+    - name: Prepare backup tools independently of app migration
+      ansible.builtin.import_tasks: backup/prepare.yml
+      tags: [backup_prepare]
+      when: vps_backup_enabled | default(false) | bool or 'backup_prepare' in ansible_run_tags
+
+    - name: Install daily backups
+      ansible.builtin.import_tasks: backup/tasks.yml
+      when: vps_backup_enabled | default(false) | bool
+
+    - name: Start only after an explicit migration
+      when: vps_activate | default(false) | bool
+      block:
+        - name: Require the home address and exact migrated releases
+          ansible.builtin.assert:
+            that:
+              - home_tailnet_ip is defined
+              - vaultwarden_version | default('') is match('^[0-9]+[.][0-9]+[.][0-9]+$')
+              - kuma_version | default('') is match('^2[.][0-9]+[.][0-9]+$')
+
+        - name: Identify the VPS Tailscale interface
+          ansible.builtin.command: tailscale ip -4
+          register: tailscale
+          changed_when: false
+
+        - name: Check Tailscale IPs and migrated data without displaying credentials
+          ansible.builtin.script:
+            cmd: "preflight.py {{ home_tailnet_ip | quote }} {{ tailscale.stdout | quote }}"
+            executable: /usr/bin/python3
+          changed_when: false
+
+        - name: Verify the home gateway answers over Tailscale
+          ansible.builtin.uri:
+            url: "http://{{ home_tailnet_ip }}:9080/api/v1/settings/public"
+            headers:
+              Host: seerr.haivita.top
+            use_proxy: false
+            follow_redirects: none
+            timeout: 10
+
+        - name: Install the stack and proxy configuration
+          ansible.builtin.copy:
+            src: "{{ item }}"
+            dest: "{{ stack }}/"
+            owner: root
+            group: root
+          loop: [compose.yml, caddy]
+          register: stack_files
+
+        - name: Set non-secret Compose inputs
+          ansible.builtin.copy:
+            dest: "{{ stack }}/.env"
+            mode: "0600"
+            content: |
+              HOME_TAILNET_IP={{ home_tailnet_ip }}
+              VPS_TAILNET_IP={{ tailscale.stdout | trim }}
+              VPS_INGRESS_IP={{ ingress.stdout | trim }}
+              VAULTWARDEN_VERSION={{ vaultwarden_version }}
+              KUMA_VERSION={{ kuma_version }}
+
+        - name: Validate Compose and Caddy before changing the running stack
+          ansible.builtin.command:
+            cmd: "docker compose {{ item }}"
+            chdir: "{{ stack }}"
+          loop:
+            - config --quiet
+            - run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+          changed_when: false
+
+        - name: Converge the stack and wait for health checks
+          ansible.builtin.command:
+            cmd: docker compose up -d --wait --wait-timeout 180
+            chdir: "{{ stack }}"
+          register: deployment
+          changed_when: deployment.stderr is search('Created|Started|Recreated')
+
+        - name: Reload Caddy after configuration changes
+          ansible.builtin.command:
+            cmd: docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+            chdir: "{{ stack }}"
+          changed_when: stack_files.changed

@@ -54,7 +54,7 @@ def video_checks(root, changes):
 
 def protected_checks(root, changes):
     selected, _ = select(root, changes)
-    return [name for name in ("immich", "vaultwarden") if name in selected]
+    return [name for name in ("immich",) if name in selected]
 
 
 def gateway_checks(root, changes):
@@ -65,7 +65,7 @@ def gateway_checks(root, changes):
 def automatic(root, changes):
     selected, _ = select(root, changes)
     allowed = (
-        "flaresolverr", "glances", "filebrowser", "scrutiny", "uptime-kuma",
+        "flaresolverr", "glances", "filebrowser", "scrutiny",
         "prowlarr", "qbittorrent", "radarr", "sonarr", "bazarr", "speedtest-tracker",
     )
     return [name for name in allowed if name in selected]

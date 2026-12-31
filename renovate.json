@@ -15,6 +15,7 @@
   "automerge": false,
   "platformAutomerge": false,
   "ignoreTests": false,
+  "ignorePaths": ["services/uptime-kuma/**", "services/vaultwarden/**"],
   "includePaths": [
     "services/**"
   ],

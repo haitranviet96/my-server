@@ -10,8 +10,8 @@ from pathlib import Path
 from scripts.updates.policy import ROOT, merged, require
 
 MEDIA = {"bazarr": 6767, "prowlarr": 9696, "qbittorrent": 8080, "radarr": 7878, "sonarr": 8989}
-HTTP = {**MEDIA, "speedtest-tracker": 80, "scrutiny": 8080, "uptime-kuma": 3001,
-        "filebrowser": 8080, "jellyfin": 8096, "seerr": 5055, "vaultwarden": 80,
+HTTP = {**MEDIA, "speedtest-tracker": 80, "scrutiny": 8080,
+        "filebrowser": 8080, "jellyfin": 8096, "seerr": 5055,
         "czkawka": 5800, "pgadmin4_container": 80, "ollama": 11434, "open-webui": 8080}
 REVERSIBLE = {"flaresolverr", "glances", "caddy"}
 
@@ -53,7 +53,7 @@ def health(name, expected, bindings):
     if name in MEDIA:
         media(name, "after")
     if name in HTTP:
-        suffix = {"vaultwarden": "/alive", "jellyfin": "/health", "seerr": "/api/v1/settings/public"}
+        suffix = {"jellyfin": "/health", "seerr": "/api/v1/settings/public"}
         run("docker", "exec", "caddy", "curl", "-fsS", "--max-time", "6", "-o", "/dev/null",
             f"http://{name}:{HTTP[name]}{suffix.get(name, '/')}")
     elif name == "portainer":
