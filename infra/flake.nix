@@ -36,6 +36,7 @@
           ./modules/ups.nix
           ./modules/storage/flake.nix
           ./modules/networking.nix
+          ./modules/split-dns.nix
           ./modules/users.nix
           ./modules/virtualization.nix
           ./modules/github-runners.nix
