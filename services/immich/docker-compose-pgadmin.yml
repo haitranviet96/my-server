@@ -2,7 +2,7 @@ name: immich
 
 services:
   pgadmin:
-    image: dpage/pgadmin4
+    image: dpage/pgadmin4@sha256:be5b963a2c81bef2aef121e88d0258842b9594f096d83eb95ab6b11f071e1077
     container_name: pgadmin4_container
     restart: always
     ports:
