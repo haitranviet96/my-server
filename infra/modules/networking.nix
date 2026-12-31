@@ -5,6 +5,11 @@
   lib,
   ...
 }:
+let
+  # Docker has already translated the destination by POSTROUTING. Match
+  # the original private listener, independent of the container's address.
+  gatewayMark = "-p tcp -s 100.65.7.33/32 --dport 9080 -m conntrack --ctdir ORIGINAL --ctorigdst 100.109.243.34 --ctorigdstport 9080 -j MARK --set-xmark 0x0/0x40000";
+in
 {
   # SSH configuration - key-only authentication
   services.openssh = {
@@ -42,6 +47,17 @@
   # firewall
   networking.firewall = {
     enable = true;
+    # Preserve the VPS peer for Caddy's source check. Clear only Tailscale's
+    # masquerade bit after forwarding and before the source NAT hook.
+    extraCommands = ''
+      iptables -w 5 -t mangle -C POSTROUTING ${gatewayMark} 2>/dev/null ||
+        iptables -w 5 -t mangle -I POSTROUTING 1 ${gatewayMark}
+    '';
+    extraStopCommands = ''
+      if iptables -w 5 -t mangle -C POSTROUTING ${gatewayMark} 2>/dev/null; then
+        iptables -w 5 -t mangle -D POSTROUTING ${gatewayMark}
+      fi
+    '';
     allowedTCPPorts = [
       3493 # Add NUT server (upsd)
       5201 # iperf3
