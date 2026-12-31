@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+python3 -B -m scripts.readme --base "${README_BASE:-}" --author "${README_AUTHOR:-}"
+
 shopt -s globstar nullglob
 for script in scripts/**/*.sh infra/**/*.sh; do
   bash -n "$script"
