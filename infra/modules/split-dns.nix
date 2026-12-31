@@ -1,6 +1,8 @@
 { ... }:
 let
   lan = "192.168.1.122";
+  lanPrefix = "fd4f:7519:975:1::";
+  lanDns = "${lanPrefix}122";
   tail = "100.109.243.34";
   # Home Caddy proxies private Kuma access to the VPS. Vaultwarden stays public.
   sites = [
@@ -32,6 +34,35 @@ let
   };
 in
 {
+  # Add a stable DNS endpoint alongside the existing DHCP and ISP addresses.
+  systemd.network.networks."20-br0" = {
+    address = [ "${lanDns}/64" ];
+    networkConfig = {
+      # Keep learning the ISP prefix and default route from the ZTE.
+      IPv6AcceptRA = true;
+      IPv6SendRA = true;
+      DHCPPrefixDelegation = false;
+    };
+    ipv6SendRAConfig = {
+      # Only advertise the on-link ULA. The ZTE supplies the gateway and DNS.
+      RouterLifetimeSec = 0;
+      EmitDNS = false;
+      EmitDomains = false;
+      Managed = false;
+      OtherInformation = true;
+    };
+    ipv6Prefixes = [
+      {
+        Prefix = "${lanPrefix}/64";
+        OnLink = true;
+        AddressAutoconfiguration = true;
+        Assign = false;
+        PreferredLifetimeSec = 1800;
+        ValidLifetimeSec = 3600;
+      }
+    ];
+  };
+
   services.unbound = {
     enable = true;
     checkconf = true;
@@ -40,15 +71,19 @@ in
       server = {
         interface = [
           lan
+          lanDns
           tail
         ];
         access-control = [
           "0.0.0.0/0 refuse"
+          "::/0 refuse"
+          "${lanPrefix}/64 allow"
           "192.168.1.0/24 allow"
           "100.64.0.0/10 allow"
         ];
         access-control-view = [
           "192.168.1.0/24 lan"
+          "${lanPrefix}/64 lan"
           "100.64.0.0/10 tailnet"
           "100.65.7.33/32 public"
         ];
