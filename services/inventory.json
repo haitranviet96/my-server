@@ -2,7 +2,7 @@
   "home": [
     "bazarr", "filebrowser", "flaresolverr", "frigate", "glances", "immich", "jellyfin",
     "netdata", "portainer", "prowlarr", "qbittorrent", "radarr", "scrutiny",
-    "seerr", "sonarr", "speedtest-tracker", "uptime-kuma", "vaultwarden", "caddy"
+    "seerr", "sonarr", "speedtest-tracker", "caddy"
   ],
   "manual": ["czkawka", "ghostcms", "ollama", "windows11"]
 }

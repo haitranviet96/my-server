@@ -3,22 +3,6 @@
   pkgs,
   ...
 }:
-let
-  # Run as the database owner. Keep the last good export until its replacement
-  # passes SQLite's integrity check and can be renamed on the same filesystem.
-  vaultwardenBackup = pkgs.writeShellScript "vaultwarden-backup" ''
-    set -euo pipefail
-    umask 077
-    cd /home/haitv/.config/vaultwarden
-    test -s db.sqlite3
-    tmp=$(${pkgs.coreutils}/bin/mktemp -d .backup.XXXXXXXX)
-    trap '${pkgs.coreutils}/bin/rm -rf -- "$tmp"' EXIT
-    sqlite=(${pkgs.sqlite}/bin/sqlite3 -readonly -batch -bail -init /dev/null)
-    "''${sqlite[@]}" db.sqlite3 '.timeout 5000' ".backup $tmp/db.sqlite3"
-    test "$("''${sqlite[@]}" "$tmp/db.sqlite3" 'PRAGMA quick_check')" = ok
-    ${pkgs.coreutils}/bin/mv -fT "$tmp/db.sqlite3" db.sqlite3.backup
-  '';
-in
 {
   # ═══════════════════════════════════════════════════════════
   # Mounts
@@ -243,19 +227,8 @@ in
           exit 1
         fi
       '';
-      ExecStart = pkgs.writeShellScript "daily-backup" ''
-        set -euo pipefail
-        # Still protect the other datasets if the vault export fails, but
-        # propagate that failure to the existing systemd notification handler.
-        status=0
-        ${pkgs.util-linux}/bin/setpriv --reuid=haitv --regid=users --clear-groups \
-          ${vaultwardenBackup} || {
-            echo "Vaultwarden SQLite export failed. The prior export may be stale." >&2
-            status=1
-          }
-        ${pkgs.btrbk}/bin/btrbk run
-        exit "$status"
-      '';
+      # The live vault is exported and restored by the VPS backup job.
+      ExecStart = "${pkgs.btrbk}/bin/btrbk run";
     };
     # Wait for backup targets AND all source volumes (use wants + ExecStartPre check so mount failures trigger OnFailure)
     after = [

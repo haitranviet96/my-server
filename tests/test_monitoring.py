@@ -67,7 +67,7 @@ class Monitoring(unittest.TestCase):
             return result.returncode, log.read_text()
 
     def test_targeted_update_and_http_checks(self):
-        for name in ("filebrowser", "scrutiny", "uptime-kuma", "speedtest-tracker"):
+        for name in ("filebrowser", "scrutiny", "speedtest-tracker"):
             code, log = self.deploy(name)
             self.assertEqual(code, 0, log)
             self.assertIn(f"up -d --no-deps --pull never --no-build --wait --wait-timeout 180 {name}", log)
@@ -84,9 +84,10 @@ class Monitoring(unittest.TestCase):
             self.assertNotEqual(code, 0)
             self.assertNotIn(" up ", log)
         self.assertEqual(self.deploy("immich"), (1, ""))
+        self.assertEqual(self.deploy("uptime-kuma"), (1, ""))
 
     def test_failure_does_not_downgrade(self):
-        code, log = self.deploy("uptime-kuma", "up")
+        code, log = self.deploy("scrutiny", "up")
         self.assertNotEqual(code, 0)
         self.assertEqual(log.count(" up "), 1)
         self.assertNotIn(" down", log)

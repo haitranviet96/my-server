@@ -144,8 +144,7 @@ LATEST_ARCHIVED=$(get_fresh_snapshot "archived" "/mnt/disk1/data/archived/.snaps
 LATEST_MYDATA=$(get_fresh_snapshot "mydata" "/mnt/disk1/data/mydata/.snapshots" "mydata")
 
 # Copy only. Never propagate local deletions to existing Drive backups.
-# The daily SQLite export is .config/vaultwarden/db.sqlite3.backup. Restore
-# it as db.sqlite3 without old WAL/SHM files, alongside the other vault data.
+# Home vault and Kuma data are historical. Use VPS backups for current recovery.
 echo ""
 echo "Syncing home from snapshot: $LATEST_HOME"
 "$RCLONE" copy "$LATEST_HOME/haitv" "$DRIVE:backups/haitv" \

@@ -2,11 +2,8 @@
 # Compare pinned images and check readiness. No secret files are decrypted.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-case "${1:-}" in
-  immich) containers=(immich_server immich_machine_learning immich_postgres immich_redis) ;;
-  vaultwarden) containers=(vaultwarden) ;;
-  *) echo 'Expected immich or vaultwarden' >&2; exit 1 ;;
-esac
+[[ ${1:-} == immich ]] || { echo 'Expected immich' >&2; exit 1; }
+containers=(immich_server immich_machine_learning immich_postgres immich_redis)
 
 # Resolve only public image references. Paths and credentials are placeholders.
 export UPLOAD_LOCATION=/tmp/validation/uploads DB_DATA_LOCATION=/tmp/validation/db
@@ -22,17 +19,11 @@ for container in "${containers[@]}"; do
   echo "$container healthy with expected image"
 done
 
-if [[ $1 == immich ]]; then
-  docker exec immich_server sh -ec '
-    for dir in /data/library /data/upload /data/profile /data/backups /data/encoded-video /data/thumbs; do
-      test -r "$dir/.immich" && test -w "$dir" || exit 1
-    done
-    test -r /home/user/pictures && test -r /dev/dri/renderD128'
-  docker exec caddy curl -fsS --max-time 5 http://immich_server:2283/api/server/ping |
-    jq -e '.res == "pong"' >/dev/null
-else
-  docker exec vaultwarden sh -ec 'test -s /data/db.sqlite3 && test -s /data/rsa_key.pem'
-  code=$(docker exec caddy curl -sS --max-time 5 -o /dev/null -w '%{http_code}' http://vaultwarden:80/alive)
-  [[ $code == 200 ]]
-fi
+docker exec immich_server sh -ec '
+  for dir in /data/library /data/upload /data/profile /data/backups /data/encoded-video /data/thumbs; do
+    test -r "$dir/.immich" && test -w "$dir" || exit 1
+  done
+  test -r /home/user/pictures && test -r /dev/dri/renderD128'
+docker exec caddy curl -fsS --max-time 5 http://immich_server:2283/api/server/ping |
+  jq -e '.res == "pong"' >/dev/null
 echo "$1 storage and internal route checks passed"

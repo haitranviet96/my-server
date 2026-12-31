@@ -7,7 +7,6 @@ service=${1:-}
 case "$service" in
   filebrowser) port=8080 ;;
   scrutiny) port=8080 ;;
-  uptime-kuma) port=3001 ;;
   speedtest-tracker) port=80 ;;
   *) echo "Unknown monitoring service" >&2; exit 1 ;;
 esac

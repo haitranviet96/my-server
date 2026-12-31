@@ -59,13 +59,6 @@ mon.haivita.top {
 	reverse_proxy host.docker.internal:19999
 }
 
-vault.haivita.top {
-	import cloudflare_site
-	reverse_proxy vaultwarden {
-		header_up X-Real-IP {remote_host}
-	}
-}
-
 frigate.haivita.top {
 	import cloudflare_site
 	reverse_proxy host.docker.internal:8971 {

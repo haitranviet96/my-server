@@ -24,7 +24,10 @@ class VersionPolicy(unittest.TestCase):
         self.assertIs(config["automerge"], False)
         self.assertIs(config["ignoreTests"], False)
         self.assertNotIn("packageRules", config)
-        self.assertEqual(len(policy.PROJECTS), 23)
+        self.assertEqual(len(policy.PROJECTS), 21)
+        for retired in ("uptime-kuma", "vaultwarden"):
+            self.assertNotIn(retired, policy.PROJECTS)
+            self.assertIn(f"services/{retired}/**", config["ignorePaths"])
         workflow = (ROOT / ".github/workflows/deploy.yml").read_text()
         for project in policy.PROJECTS:
             self.assertIn(f"'services/{project}/**'", workflow)

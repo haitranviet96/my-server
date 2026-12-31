@@ -71,12 +71,12 @@ class HomePlan(unittest.TestCase):
             "workflow_dispatch:", "push:", "branches:", "[main]", "paths:",
             "-", "'services/flaresolverr/**'", "-", "'services/glances/**'",
             "-", "'services/filebrowser/**'", "-", "'services/scrutiny/**'",
-            "-", "'services/uptime-kuma/**'", "-", "'services/speedtest-tracker/**'",
+            "-", "'services/speedtest-tracker/**'",
             "-", "'services/bazarr/**'", "-", "'services/prowlarr/**'",
             "-", "'services/qbittorrent/**'", "-", "'services/radarr/**'",
             "-", "'services/sonarr/**'", "-", "'services/frigate/**'",
             "-", "'services/jellyfin/**'", "-", "'services/immich/**'",
-            "-", "'services/vaultwarden/**'", "-", "'services/seerr/**'",
+            "-", "'services/seerr/**'",
             "-", "'services/caddy/**'",
             "-", "'services/netdata/**'",
             "-", "'services/portainer/**'",
@@ -125,11 +125,21 @@ class HomePlan(unittest.TestCase):
         self.assertEqual(automatic(self.root, {"services/docker.env"}),
                          ["scrutiny", *media, "speedtest-tracker"])
         self.assertEqual(automatic(self.root, {f"services/{s}/compose.yml" for s in media}), media)
-        for name in ("glances", "flaresolverr", "filebrowser", "scrutiny", "uptime-kuma", "speedtest-tracker", *media):
+        for name in ("glances", "flaresolverr", "filebrowser", "scrutiny", "speedtest-tracker", *media):
             self.assertEqual(automatic(self.root, unrelated | {f"services/{name}/compose.yml"}), [name])
         self.assertEqual(automatic(self.root, unrelated | {"services/glances/compose.yml",
                                                         "services/flaresolverr/compose.yml"}),
                          ["flaresolverr", "glances"])
+
+    def test_vps_apps_are_excluded_from_home_deployments(self):
+        paths = {"services/uptime-kuma/compose.yml", "services/vaultwarden/config.env"}
+        self.assertEqual(select(self.root, paths), ([], False))
+        self.assertEqual(automatic(self.root, paths), [])
+        self.assertEqual(protected_checks(self.root, paths), [])
+        gateway = (self.root / "services/caddy/Caddyfile").read_text()
+        self.assertNotIn("reverse_proxy vaultwarden", gateway)
+        self.assertNotIn("uptime-kuma:3001", gateway)
+        self.assertIn("reverse_proxy 100.65.7.33:3001", gateway)
 
     def test_video_changes_only_verify(self):
         changes = {"services/frigate/hwaccel.yml", "services/jellyfin/transcode.yml"}
@@ -142,9 +152,9 @@ class HomePlan(unittest.TestCase):
         self.assertIn("bash scripts/deploy/verify-video.sh", job)
         self.assertNotIn("secrets.", job)
 
-    def test_photo_and_vault_changes_are_verification_only(self):
+    def test_only_immich_is_verified_at_home(self):
         changes = {"services/immich/config.env", "services/vaultwarden/compose.yml"}
-        self.assertEqual(protected_checks(self.root, changes), ["immich", "vaultwarden"])
+        self.assertEqual(protected_checks(self.root, changes), ["immich"])
         self.assertEqual(automatic(self.root, changes), [])
         self.assertEqual(video_checks(self.root, changes), [])
         self.assertEqual(protected_checks(self.root, {"services/docker.env"}), ["immich"])
@@ -164,7 +174,7 @@ class HomePlan(unittest.TestCase):
         self.assertEqual(gateway_checks(self.root, changes), ["seerr", "caddy"])
         self.assertEqual(automatic(self.root, changes), [])
         self.assertEqual(gateway_checks(self.root, {"services/docker.env"}), [])
-        self.assertEqual(len(inventory(self.root)), 19)
+        self.assertEqual(len(inventory(self.root)), 17)
         workflow = (self.root / ".github/workflows/deploy.yml").read_text()
         job = workflow.split("  verify_gateway:\n")[1].split("  deploy:\n")[0]
         self.assertIn("bash scripts/deploy/verify-gateway.sh", job)
@@ -180,6 +190,6 @@ class HomePlan(unittest.TestCase):
     def test_dispatch_is_allowlisted(self):
         for name in inventory(self.root):
             self.assertEqual(select(self.root, set(), name), ([name], False))
-        for name in ("../", "jellyseerr", "wud", "homepage", "windows11", "foo bar"):
+        for name in ("../", "jellyseerr", "wud", "homepage", "vaultwarden", "uptime-kuma", "windows11", "foo bar"):
             with self.assertRaises(ValueError):
                 select(self.root, set(), name)

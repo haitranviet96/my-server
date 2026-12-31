@@ -30,20 +30,20 @@ check_route() {
 check_route seerr.haivita.top /api/v1/settings/public 200
 check_route image.haivita.top /api/server/ping 200
 check_route jellyfin.haivita.top /health 200
-check_route vault.haivita.top /alive 200
+check_route vault.haivita.top /alive 404
 check_route haivita.top / 404
 check_route wud.haivita.top / 404
 check_route jellyseerr.haivita.top / 404
 
 # Exercise the unpublished HTTP listener only from inside the container.
 for target in seerr.haivita.top/api/v1/settings/public image.haivita.top/api/server/ping \
-  jellyfin.haivita.top/health vault.haivita.top/alive unlisted.invalid/; do
+  jellyfin.haivita.top/health vault.haivita.top/alive up.haivita.top/dashboard unlisted.invalid/; do
   host=${target%%/*}
   code=$(docker exec caddy curl -q --noproxy '*' --max-time 8 -sS -o /dev/null \
     -w '%{http_code}' -H "Host: $host" "http://127.0.0.1:9080/${target#*/}")
   echo "Internal listener $host $code"
   case "$host" in
-    vault.haivita.top|unlisted.invalid) [[ $code == 404 ]] ;;
+    vault.haivita.top|up.haivita.top|unlisted.invalid) [[ $code == 404 ]] ;;
     *) [[ $code == 200 ]] ;;
   esac
 done
