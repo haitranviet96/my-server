@@ -1,6 +1,6 @@
 # Container image updates
 
-Renovate opens up to four concurrent pull requests for container images under `services/`. All 23 inventory projects are eligible for verified release updates. The configuration does not install the app or change GitHub settings.
+Renovate opens up to four concurrent pull requests for container images under `services/`. The [home inventory](../services/inventory.json) defines the projects eligible for release review, including manual projects. Renovate ignores the former home copies of Vaultwarden and Uptime Kuma. The configuration does not install the app or change GitHub settings.
 
 ## Run Renovate with GitHub Actions
 
