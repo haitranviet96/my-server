@@ -86,6 +86,19 @@ frigate.haivita.top {
 		respond 404
 	}
 
+	# Private Kuma access. Match the socket peer, never forwarded client headers.
+	@kuma host up.haivita.top
+	handle @kuma {
+		@private {
+			remote_ip 192.168.1.0/24 100.64.0.0/10
+			not remote_ip 100.65.7.33
+		}
+		handle @private {
+			reverse_proxy 100.65.7.33:3001
+		}
+		respond 404
+	}
+
 	# Subdomain mapping logic
 	@sub host *.haivita.top
 	handle @sub {
