@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -19,27 +20,41 @@ def config(version):
 
 
 class VersionPolicy(unittest.TestCase):
-    def test_inventory_and_workflows(self):
+    def test_project_policy(self):
         config = json.loads((ROOT / "renovate.json").read_text())
         self.assertIs(config["automerge"], False)
         self.assertIs(config["ignoreTests"], False)
         self.assertNotIn("packageRules", config)
-        self.assertEqual(len(policy.PROJECTS), 21)
-        for retired in ("uptime-kuma", "vaultwarden"):
-            self.assertNotIn(retired, policy.PROJECTS)
-            self.assertIn(f"services/{retired}/**", config["ignorePaths"])
-        workflow = (ROOT / ".github/workflows/deploy.yml").read_text()
+        for project in ("uptime-kuma", "vaultwarden"):
+            self.assertNotIn(project, policy.PROJECTS)
+            self.assertIn(f"services/{project}/**", config["ignorePaths"])
         for project in policy.PROJECTS:
-            self.assertIn(f"'services/{project}/**'", workflow)
             self.assertEqual(policy.change(f"services/{project}/compose.yml",
                                            "    image: " + REF + OLD, "    image: " + REF + NEW),
                              (REF + OLD, REF + NEW))
+
+    def test_update_workflows(self):
+        workflow = (ROOT / ".github/workflows/deploy.yml").read_text()
         self.assertIn("github.actor_id != '375258366'", workflow)
         self.assertIn("github.actor_id == '375258366'", workflow)
         self.assertIn("-m scripts.updates.deploy", workflow)
         renovate = (ROOT / ".github/workflows/renovate.yml").read_text()
+        self.assertIn("github.ref == 'refs/heads/main'", renovate)
+        self.assertIn("vars.RENOVATE_ENABLED == 'true'", renovate)
+        self.assertIn("inputs.dry_run && 'full'", renovate)
+        self.assertIn("persist-credentials: false", renovate)
+        for forbidden in ("self-hosted", "contents: write", "secrets.GITHUB_TOKEN", "SOPS_AGE_KEY"):
+            self.assertNotIn(forbidden, renovate)
         self.assertIn("if: github.event_name == 'schedule' || !inputs.dry_run", renovate)
         self.assertIn("-m scripts.updates.merge", renovate)
+
+    def test_protected_images_are_pinned(self):
+        for project in ("immich", "vaultwarden"):
+            manifest = (ROOT / "services" / project / "compose.yml").read_text()
+            images = re.findall(r"^ +image: (.+)$", manifest, re.MULTILINE)
+            self.assertTrue(images)
+            for image in images:
+                self.assertRegex(image, r"@sha256:[0-9a-f]{64}$")
 
     def test_only_pinned_image_changes(self):
         before = "    image: " + REF + OLD

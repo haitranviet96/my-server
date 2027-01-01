@@ -19,9 +19,8 @@ services:
         tmpfs:
           size: 1073741824
 
-    # Preserve live bindings until direct clients migrate. Home Assistant uses 5000.
+    # Keep unauthenticated 5000 internal. Home Assistant uses Caddy over HTTPS.
     ports:
-      - "5000:5000"
       - "8554:8554"
       - "8555:8555/tcp"
       - "8555:8555/udp"

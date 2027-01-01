@@ -32,8 +32,7 @@ check_route image.haivita.top /api/server/ping 200
 check_route jellyfin.haivita.top /health 200
 check_route vault.haivita.top /alive 404
 check_route haivita.top / 404
-check_route wud.haivita.top / 404
-check_route jellyseerr.haivita.top / 404
+check_route unlisted.haivita.top / 404
 
 # Exercise the unpublished HTTP listener only from inside the container.
 for target in seerr.haivita.top/api/v1/settings/public image.haivita.top/api/server/ping \
