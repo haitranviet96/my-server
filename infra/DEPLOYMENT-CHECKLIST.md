@@ -8,9 +8,10 @@ For a private app merge, use the [release rules](../docs/updates.md) instead.
 Run from the repository root. The planner compares **committed changes**
 from `origin/main` to `HEAD`. Confirm that `origin/main` is the intended base.
 
-For code or configuration changes, update the [README](../README.md).
-If services or routes change, run `python3 -B -m scripts.readme --write`
-and review the generated tables before committing.
+Update the [README](../README.md) and this checklist when the design or
+operating procedures change. Validation checks the generated route and
+deployment tables. If they are stale, run `python3 -B -m scripts.readme --write`
+and review the diff before committing.
 
 ```bash
 bash scripts/validate.sh

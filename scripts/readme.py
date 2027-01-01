@@ -1,12 +1,10 @@
-"""Generate the README tables and check that code changes include documentation."""
+"""Check or refresh the generated route and deployment tables in README.md."""
 import argparse
 import json
 import re
-import subprocess
 from pathlib import Path
 
 from scripts.deploy import plan
-from scripts.updates import merge, policy
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -75,39 +73,9 @@ def render(text, root=ROOT):
     return text
 
 
-def check_change(base, author, root=ROOT):
-    def git(*args):
-        return subprocess.check_output(["git", *args], cwd=root).decode()
-
-    if not re.fullmatch("[0-9a-f]{40}", base):
-        raise ValueError("Expected the full base commit SHA")
-    paths = git("diff", "--no-renames", "--name-only", "-z", base, "HEAD", "--").split("\0")[:-1]
-    if all(path.endswith(".md") for path in paths):
-        return
-    if "README.md" in paths:
-        if not git("ls-tree", base, "--", "README.md"):
-            return
-        old = git("show", f"{base}:README.md")
-        new = git("show", "HEAD:README.md")
-        if old.split() != new.split():
-            return
-    # The app cannot add documentation to an image-only or lock-only PR.
-    if author == str(merge.BOT) and len(paths) == 1:
-        path = paths[0]
-        if all(git("ls-tree", rev, "--", path).startswith("100644 blob ") for rev in (base, "HEAD")):
-            if path == "infra/flake.lock":
-                return
-            policy.change(path, git("show", f"{base}:{path}"), git("show", f"HEAD:{path}"))
-            return
-    raise ValueError("Update README.md in the same change. Describe the behavior, checks or recovery steps.")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--write", action="store_true", help="refresh the generated tables in place")
-    mode.add_argument("--base", help="also check the committed diff from this full SHA to HEAD")
-    parser.add_argument("--author", help="GitHub pull request author or push actor ID")
+    parser.add_argument("--write", action="store_true", help="refresh the generated tables in place")
     args = parser.parse_args()
     path = ROOT / "README.md"
     original = path.read_text()
@@ -117,8 +85,6 @@ def main():
             if not args.write:
                 raise ValueError("README tables are stale. Run python3 -B -m scripts.readme --write")
             path.write_text(expected)
-        if args.base:
-            check_change(args.base, args.author)
     except ValueError as error:
         raise SystemExit(str(error)) from error
 

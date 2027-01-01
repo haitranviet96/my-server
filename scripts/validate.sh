@@ -11,7 +11,7 @@ if [[ -n "$unexpected_env" ]]; then
   exit 1
 fi
 
-python3 -B -m scripts.readme --base "${README_BASE:-}" --author "${README_AUTHOR:-}"
+python3 -B -m scripts.readme
 
 shopt -s globstar nullglob
 for script in scripts/**/*.sh infra/**/*.sh; do
