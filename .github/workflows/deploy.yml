@@ -51,9 +51,6 @@ concurrency:
 jobs:
   validate:
     if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      pull-requests: read
     uses: ./.github/workflows/validate.yml
 
   preflight:

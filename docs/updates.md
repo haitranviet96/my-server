@@ -93,11 +93,6 @@ On Mondays, Renovate can refresh [flake.lock](../infra/flake.lock) for
 3. After merging manually, [check the host paths](../infra/DEPLOYMENT-CHECKLIST.md#if-host-verification-fails).
    Activation and reboot are manual.
 
-The [README check](../scripts/readme.py) exempts the private app's
-lock-only or qualifying image-only change. For a maintainer merge, validation
-checks the linked PR, author, merge commit, and second parent. This exception
-grants no deployment rights.
-
 ## Recovery
 
 **Preserve app data first.** The saved image tag

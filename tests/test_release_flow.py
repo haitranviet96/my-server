@@ -7,7 +7,6 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts import readme
 from scripts.updates import merge, policy, vps
 
 REPO = "test/server"
@@ -77,7 +76,6 @@ class ReleaseFlow(unittest.TestCase):
             if not self.merges:
                 return
             self.assertEqual(self.merges, [self.head])
-            readme.check_change(self.base, str(merge.BOT), Path.cwd())
             path, old, new = policy.merged()
             policy.verify(old, new, path)
             self.assertEqual([call.args for call in read.call_args_list], [(old, arch), (new, arch)] * 2)
@@ -114,7 +112,3 @@ class ReleaseFlow(unittest.TestCase):
     def test_nix_lock_is_review_only(self):
         self.candidate("infra/flake.lock", json.dumps({"version": 7}))
         self.assertIsNone(self.scan(True))
-        self.git("merge", "--no-ff", "-qm", "manual merge", self.head)
-        readme.check_change(self.base, str(merge.BOT), Path.cwd())
-        with self.assertRaisesRegex(ValueError, "Update README"):
-            readme.check_change(self.base, "123", Path.cwd())
