@@ -3,7 +3,7 @@ import json
 import os
 import subprocess
 
-from scripts.updates.policy import change, require, verify
+from scripts.updates.policy import VPS_PATH, change, require, verify
 
 BOT = 375258366
 
@@ -41,20 +41,25 @@ def review(pr, base):
     paths = git("diff", "--no-renames", "--name-only", base, head).splitlines()
     require(len(paths) == 1, "multiple files")
     path = paths[0]
+    require(path != "infra/flake.lock", "NixOS inputs require manual review")
     require(all(git("ls-tree", rev, "--", path).startswith("100644 blob ") for rev in (base, head)),
             "new file or mode change")
     old, new = change(path, *(subprocess.check_output(["git", "show", f"{rev}:{path}"]).decode()
                               for rev in (base, head)))
-    verify(old, new)
+    if path == VPS_PATH:
+        require(os.environ.get("VPS_UPDATES_ENABLED") == "true", "VPS releases disabled")
+    verify(old, new, path)
     print(f"Verified PR #{number} in {path}")
 
 
 def main():
     base, repo = os.environ["GITHUB_SHA"], os.environ["GITHUB_REPOSITORY"]
     require(git("rev-parse", "HEAD") == base, "unexpected workflow revision")
+    candidates = 0
     for summary in api("pulls?state=open&base=main&per_page=100"):
         if not candidate(summary, base, repo):
             continue
+        candidates += 1
         n = summary["number"]
         pr = api(f"pulls/{n}")
         if not candidate(pr, base, repo):
@@ -75,6 +80,8 @@ def main():
         require(result["merged"], "GitHub declined merge")
         print(f"Merged PR #{n}")
         break
+    else:
+        print(f"No merge. Reviewed {candidates} current app PR(s).")
 
 
 if __name__ == "__main__":

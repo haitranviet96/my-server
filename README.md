@@ -57,7 +57,9 @@ flowchart TD
 
 [GitHub Actions](.github/workflows/validate.yml) validates pull requests on hosted runners. On a matching push to `main`, the [planner](scripts/deploy/plan.py) maps changed paths to jobs. A [runner at home](.github/workflows/deploy.yml) updates selected Compose services, checks others in place, and compares NixOS system paths when host inputs change.
 
-**NixOS activation, reboots, and VPS provisioning are manual.** [Renovate image updates](docs/updates.md) follow a separate release policy and can update an active container even in a manual or verification-only project.
+[Renovate](docs/updates.md) scans daily. The private GitHub App can merge one verified, stable patch or minor image upgrade per scan. The home runner updates only the affected running service, including eligible manual or verification-only projects. For Vaultwarden and Uptime Kuma it sends the [ARM64 release pins](infra/vps/images/compose.yml) over Tailscale to a [restricted VPS command](infra/vps/update.py). The command requires a recent verified restore. A home outage delays updates while the VPS keeps serving traffic.
+
+On Mondays Renovate can also open a PR to refresh [NixOS flake inputs](infra/flake.lock). Hosted CI builds the system for lock changes. **Flake merges, NixOS activation, reboots and VPS provisioning remain manual.**
 
 <details>
 <summary>View deployment behavior by service</summary>
@@ -83,5 +85,7 @@ Keep credentials encrypted with [SOPS](.sops.yaml). If routes or services change
 bash scripts/validate.sh
 bash infra/vps/check.sh  # For VPS changes
 ```
+
+To check both live VPS apps without restarting them, run **Deploy home services** on `main` with **check_vps** selected. See [release checks and recovery](docs/updates.md) for prerequisites.
 
 Use the [home deployment checklist](infra/DEPLOYMENT-CHECKLIST.md) to preview the plan before merging. See the [VPS guide](infra/vps/README.md) for provisioning and recovery.

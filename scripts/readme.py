@@ -91,10 +91,12 @@ def check_change(base, author, root=ROOT):
         new = git("show", "HEAD:README.md")
         if old.split() != new.split():
             return
-    # The app's release policy requires precisely one manifest in the diff.
-    if author == str(merge.BOT) and len(paths) == 1 and paths[0].startswith("services/"):
+    # The app cannot add documentation to an image-only or lock-only PR.
+    if author == str(merge.BOT) and len(paths) == 1:
         path = paths[0]
         if all(git("ls-tree", rev, "--", path).startswith("100644 blob ") for rev in (base, "HEAD")):
+            if path == "infra/flake.lock":
+                return
             policy.change(path, git("show", f"{base}:{path}"), git("show", f"HEAD:{path}"))
             return
     raise ValueError("Update README.md in the same change. Describe the behavior, checks or recovery steps.")

@@ -2,6 +2,11 @@ name: Deploy home services
 
 on:
   workflow_dispatch:
+    inputs:
+      check_vps:
+        description: Check both VPS releases over Tailscale without deploying
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -33,6 +38,7 @@ on:
       - 'infra/**/secrets.yaml'
       - 'infra/modules/recover-gateway.sh'
       - '!infra/vps/**'
+      - 'infra/vps/images/compose.yml'
       - 'scripts/backup/gdrive-sync.sh'
 
 permissions:
@@ -45,6 +51,9 @@ concurrency:
 jobs:
   validate:
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pull-requests: read
     uses: ./.github/workflows/validate.yml
 
   preflight:
@@ -76,6 +85,7 @@ jobs:
       protected: ${{ steps.select.outputs.protected }}
       verify_host: ${{ steps.select.outputs.verify_host }}
       gateway: ${{ steps.select.outputs.gateway }}
+      target: ${{ steps.release.outputs.target }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -90,6 +100,7 @@ jobs:
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
         if: github.actor_id == '375258366'
       - name: Recheck the app merge against both pinned manifests
+        id: release
         if: github.actor_id == '375258366'
         env:
           BEFORE: ${{ github.event.before }}
@@ -201,7 +212,7 @@ jobs:
 
   release:
     needs: plan
-    if: github.event_name == 'push' && github.actor_id == '375258366'
+    if: github.event_name == 'push' && github.actor_id == '375258366' && needs.plan.outputs.target == 'home'
     runs-on: [self-hosted, home, nixos, docker]
     timeout-minutes: 45
     steps:
@@ -214,3 +225,33 @@ jobs:
           BEFORE: ${{ github.event.before }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
         run: /run/current-system/sw/bin/python3 -B -m scripts.updates.deploy
+
+  vps_release:
+    needs: plan
+    if: github.event_name == 'push' && github.actor_id == '375258366' && needs.plan.outputs.target == 'vps' && vars.VPS_UPDATES_ENABLED == 'true'
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Update only the verified VPS app over Tailscale
+        env:
+          BEFORE: ${{ github.event.before }}
+          VPS_UPDATE_KEY: ${{ secrets.VPS_UPDATE_KEY }}
+        run: /run/current-system/sw/bin/python3 -B -m scripts.updates.vps
+
+  vps_preflight:
+    needs: validate
+    if: github.event_name == 'workflow_dispatch' && inputs.check_vps
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Verify active VPS images, readiness and backup without deployment
+        env:
+          VPS_UPDATE_KEY: ${{ secrets.VPS_UPDATE_KEY }}
+        run: /run/current-system/sw/bin/python3 -B -m scripts.updates.vps --check

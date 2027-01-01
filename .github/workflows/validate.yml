@@ -14,7 +14,10 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 60
     outputs:
       toplevel: ${{ steps.host.outputs.toplevel }}
     steps:
@@ -23,13 +26,37 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
+      - name: Identify app PRs merged by a maintainer
+        if: github.event_name == 'push' && github.actor_id != '375258366'
+        id: merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ $(git rev-parse HEAD^1) == "$BEFORE" ]] && git rev-parse --verify -q HEAD^2 >/dev/null; then
+            head=$(git rev-parse HEAD^2)
+            gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" |
+              jq -r --arg merge "$GITHUB_SHA" --arg head "$head" --arg repo "$GITHUB_REPOSITORY" '
+                .[] | select(.merged_at and .merge_commit_sha == $merge and .base.ref == "main"
+                  and .head.repo.full_name == $repo and .head.sha == $head and .user.id == 375258366)
+                | "author=375258366"' >> "$GITHUB_OUTPUT"
+          fi
       - run: bash scripts/validate.sh
         env:
           README_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          README_AUTHOR: ${{ github.event.pull_request.user.id || github.actor_id }}
+          README_AUTHOR: ${{ steps.merged.outputs.author || github.event.pull_request.user.id || github.actor_id }}
       - name: Evaluate the expected home system
         id: host
         run: |
           system=$(nix eval --raw --no-write-lock-file ./infra#nixosConfigurations.myserver.config.system.build.toplevel.outPath)
           [[ "$system" =~ ^/nix/store/[0-9a-z]{32}-nixos-system-[a-zA-Z0-9.+_-]+$ ]]
           echo "toplevel=$system" >> "$GITHUB_OUTPUT"
+
+      - name: Build the NixOS system for flake lock PRs without activation
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! git diff --quiet "$BASE" HEAD -- infra/flake.lock; then
+            nix build --no-link --no-write-lock-file ./infra#nixosConfigurations.myserver.config.system.build.toplevel
+          fi

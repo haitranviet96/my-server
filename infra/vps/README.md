@@ -179,3 +179,17 @@ backup as /srv/my-server/compose.yml and run
 The age and status report is a separate check. Investigate stale or failed
 monitors before claiming recovery. In the private dashboard pause the retired
 WUD and dashboard checks and remove them from the public page, retaining history.
+
+## Restricted release access
+
+The home runner connects to `ubuntu@100.65.7.33` with a dedicated Ed25519 key. Verify [known_hosts](known_hosts) against the VPS host key over an existing trusted connection before enabling access. The [update command](update.py) accepts only the two [release pins](images/compose.yml) on stdin. The full Compose stack and application credentials stay on the VPS. See [release policy and recovery](../../docs/updates.md).
+
+For initial setup or rotation, pause releases with the GitHub Actions variable `VPS_UPDATES_ENABLED=false`. Install the reviewed helper as root-owned `/usr/local/sbin/my-server-update` with mode 0755. Review the expected SHA-256 in the helper after any change to `compose.yml`. Reinstall the helper separately when it changes.
+
+Generate a dedicated key in a private temporary directory. Prefix its public key on a single line in Ubuntu's `~/.ssh/authorized_keys` with the following options, followed by a space.
+
+```text
+restrict,from="100.109.243.34",command="sudo -n /usr/bin/python3 -I /usr/local/sbin/my-server-update"
+```
+
+From home, run `VPS_UPDATE_KEY="$(cat "$key")" python3 -B -m scripts.updates.vps --check` with `key` pointing to the dedicated private key. Confirm both apps pass and an unrelated command is refused. Store that key as the GitHub Actions secret `VPS_UPDATE_KEY`, remove the temporary copy and revoke any previous dedicated public key. Run the read-only `check_vps` workflow dispatch on main, then set `VPS_UPDATES_ENABLED=true`. To revoke access, disable the variable, remove the dedicated authorized key and delete the secret. Never use the operator key in Actions.

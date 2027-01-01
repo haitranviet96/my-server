@@ -2,8 +2,17 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "enabledManagers": [
     "docker-compose",
-    "dockerfile"
+    "dockerfile",
+    "nix"
   ],
+  "nix": {
+    "enabled": true,
+    "lockFileMaintenance": {
+      "enabled": true,
+      "schedule": ["* * * * 1"],
+      "timezone": "Asia/Bangkok"
+    }
+  },
   "docker-compose": {
     "managerFilePatterns": [
       "services/*/hwaccel*.yml",
@@ -17,7 +26,10 @@
   "ignoreTests": false,
   "ignorePaths": ["services/uptime-kuma/**", "services/vaultwarden/**"],
   "includePaths": [
-    "services/**"
+    "services/**",
+    "infra/vps/images/compose.yml",
+    "infra/flake.nix",
+    "infra/flake.lock"
   ],
   "rebaseWhen": "behind-base-branch",
   "pinDigest": {
