@@ -49,6 +49,17 @@ active, booted, and default paths against it, stopping at the first mismatch.
    reboot manually. The workflow does neither.
 3. Rerun the failed job for the intended revision after the paths match.
 
+### If you change File Browser Quantum
+
+1. Confirm the pool is mounted at `/mnt/data` and the private state directory
+   `/home/haitv/.config/filebrowser-quantum` contains `database.sqlite`.
+   Docker mounts [config.yaml](../services/filebrowser/config.yaml) read-only
+   from `/home/haitv/my-server`. Keep that checkout current before deploying.
+   To reload local edits, run `docker compose -f services/filebrowser/compose.yml up -d --force-recreate filebrowser` from the repository root.
+2. Check that `docker exec caddy curl -fsS http://filebrowser:8080/health`
+   succeeds and that signed-out requests to
+   `https://file.haivita.top/api/resources?source=Files&path=/` are denied.
+
 ### If you change Frigate
 
 Keep port `5000` internal. Home Assistant uses the authenticated

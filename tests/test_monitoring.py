@@ -67,14 +67,21 @@ class Monitoring(unittest.TestCase):
             return result.returncode, log.read_text()
 
     def test_targeted_update_and_http_checks(self):
-        for name in ("filebrowser", "scrutiny", "speedtest-tracker"):
+        for name in ("scrutiny", "speedtest-tracker"):
             code, log = self.deploy(name)
             self.assertEqual(code, 0, log)
             self.assertIn(f"up -d --no-deps --pull never --no-build --wait --wait-timeout 180 {name}", log)
             self.assertEqual(log.count("exec caddy curl"), 2)
 
-    def test_skip_matching_configuration(self):
+    def test_filebrowser_reloads_bound_config_even_with_same_compose_hash(self):
         code, log = self.deploy("filebrowser", "unchanged")
+        self.assertEqual(code, 0, log)
+        self.assertIn("--project-directory /home/haitv/my-server/services/filebrowser", log)
+        self.assertIn("--force-recreate filebrowser", log)
+        self.assertIn("cmp -s - /home/filebrowser/config.yaml", log)
+
+    def test_skip_matching_configuration(self):
+        code, log = self.deploy("scrutiny", "unchanged")
         self.assertEqual(code, 0)
         self.assertNotIn(" up ", log)
 
