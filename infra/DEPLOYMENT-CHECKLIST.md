@@ -1,18 +1,91 @@
-# Home deployment and recovery
+# Home deployment checklist
 
-## Before the first rollout
+Before merging a home change, check which services the runner can restart.
+For a private app merge, use the [release rules](../docs/updates.md) instead.
 
-- Run `bash scripts/validate.sh` and `nixos-rebuild build --flake ./infra#myserver --no-link` from the repository root. Include the new files when committing. A push to `main` can change running services.
-- Prepare SOPS access before first boot. The installed host needs an age identity matching a recipient of `infra/secrets.yaml`. For an existing host, preserve its SSH host key securely. For a new host, provision an identity and update the SOPS recipients before installation. The installer does not recover private keys.
-- Verify the runner registration token is available through sops-nix at `/run/secrets/github_runner_token`. Never put a PAT in the installer arguments or export a GPG key for a runner. Revoke unused legacy credentials after verifying the replacement.
-- Check the owner and permissions of any legacy `age-key.txt`, `gpg-key.b64` and `token` under `/var/lib/github-runner`. The NixOS tmpfiles rules restrict existing files to root and mode `0600`. If other users could read them, rotate affected credentials and check past backups. File permissions cannot revoke earlier copies.
-- Before installation, review the target disks in `infra/disko.nix`. A fresh installation can erase data. Verify backups and retain a working boot generation before changing the host.
-- Confirm storage mounts, Docker networks and the single ephemeral `nixos-runner-1` registration. The runner has Docker access. Restrict workflow edits to trusted maintainers.
+## Preview an ordinary push
 
-## Main branch checks
+Run from the repository root. The planner compares **committed changes**
+from `origin/main` to `HEAD`. Confirm that `origin/main` is the intended base.
 
-Preview the committed diff with `python3 scripts/deploy/plan.py --automatic --before "$(git rev-parse origin/main)"`. Check the base revision before pushing. A mixed change can also deploy services.
+For code or configuration changes, update the [README](../README.md).
+If services or routes change, run `python3 -B -m scripts.readme --write`
+and review the generated tables before committing.
 
-For home NixOS inputs and the Drive script, hosted validation evaluates the desired system path. The home runner compares it with the active, booted and default systems and checks the running kernel modules. This job never switches or reboots the host.
+```bash
+bash scripts/validate.sh
+python3 scripts/deploy/plan.py --automatic --before "$(git rev-parse origin/main)"
+```
 
-A mismatch fails verification. Review the printed paths and the proposed change before scheduling any manual activation or reboot. Retain a known-good generation for rollback. After resolving the mismatch, rerun the failed job for the intended revision. Check scheduled backup results separately.
+Read the output alongside the [workflow path filters](../.github/workflows/deploy.yml).
+One push can select several jobs.
+
+| Output | What the home runner does |
+| --- | --- |
+| `services` | Deploys the listed projects. Expect possible restarts. |
+| `video` | Checks Frigate recordings or Jellyfin playback hardware. |
+| `protected` | Checks Immich in place. |
+| `gateway` | Checks Seerr, Caddy, and local HTTPS routes together. |
+| `verify_host=true` | Compares NixOS system paths and checks kernel modules. |
+
+Empty service lists skip those jobs. Check the [service table](../README.md#how-i-manage-both-machines)
+if a project is missing. A shared `services/docker.env` change can select multiple projects.
+
+## Verify the result
+
+1. In **Actions → Deploy home services**, open the run for the merged commit.
+2. Compare the jobs that ran with the preview. Inspect any failed job before retrying.
+3. Check scheduled backup results separately.
+
+### If host verification fails
+
+The hosted job evaluates the target system. The home runner checks the
+active, booted, and default paths against it, stopping at the first mismatch.
+
+1. Compare the printed paths with the intended revision. A mismatch is
+   expected if the reviewed generation hasn't booted yet.
+2. Keep a known-good generation for rollback. Schedule any activation or
+   reboot manually. The workflow does neither.
+3. Rerun the failed job for the intended revision after the paths match.
+
+### If you change Frigate
+
+Keep port `5000` internal. Home Assistant uses the authenticated
+[home Caddy route](../services/caddy/Caddyfile) to port `8971`.
+
+1. Confirm validation rejects any published mapping to container port `5000`.
+2. On the prepared home host, run `bash scripts/deploy/verify-video.sh frigate`.
+   Expect active cameras and a recent decodable recording for each one.
+3. Check camera playback and Home Assistant access. An unauthenticated
+   request to `https://frigate.haivita.top/api/config` should return `401`.
+
+## Prepare a first installation
+
+**A fresh installation can erase disks.** Review [disk targets](disko.nix)
+and verify backups before installation.
+
+<details>
+<summary>Check the build, credentials, and runner</summary>
+
+1. Include all required files in the commit. From the repository root, build
+   without activating the host.
+
+   ```bash
+   bash scripts/validate.sh
+   nixos-rebuild build --flake ./infra#myserver --no-link
+   ```
+
+2. Prepare an age identity for [SOPS](../.sops.yaml) before first boot.
+   Preserve the SSH host key securely for an existing host. For a new host,
+   update the recipients for `infra/secrets.yaml`. The installer can't recover keys.
+3. Confirm sops-nix provides `/run/secrets/github_runner_token`. Never pass
+   a personal access token to the installer or export a GPG key for the runner.
+4. Check any legacy `age-key.txt`, `gpg-key.b64`, or `token` in
+   `/var/lib/github-runner`. Expect root ownership and mode `0600`.
+   If others had access, rotate the credentials and check past backups.
+   Revoke unused credentials after verifying their replacements.
+5. Verify storage mounts and Docker networks. Confirm a single ephemeral
+   `nixos-runner-1` registration. Restrict workflow edits to trusted maintainers
+   because the runner has Docker access.
+
+</details>
