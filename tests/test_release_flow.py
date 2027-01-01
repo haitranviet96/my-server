@@ -90,6 +90,20 @@ class ReleaseFlow(unittest.TestCase):
         self.assertIsNone(self.scan(version="2.0.0"))
         self.assertEqual(self.scan(), IMAGE)
 
+    def test_pending_checks_retried(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        self.pr["mergeable_state"] = "blocked"
+        with patch.object(merge.time, "sleep", side_effect=lambda _: self.pr.update(mergeable_state="clean")) as wait:
+            self.assertEqual(self.scan(), IMAGE)
+            wait.assert_called_once_with(20)
+
+    def test_pending_checks_cannot_wait_forever(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        self.pr["mergeable_state"] = "blocked"
+        with patch.object(merge.time, "monotonic", side_effect=[0, 301]), patch.object(merge.time, "sleep") as wait:
+            self.assertIsNone(self.scan())
+            wait.assert_not_called()
+
     def test_vps_gate_and_minor(self):
         pin = policy.vps_pins(self.pins)["vaultwarden"]
         new = "vaultwarden/server:1.999.0@sha256:" + "c" * 64

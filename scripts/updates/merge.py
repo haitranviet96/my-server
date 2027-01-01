@@ -2,6 +2,7 @@
 import json
 import os
 import subprocess
+import time
 
 from scripts.updates.policy import VPS_PATH, change, require, verify
 
@@ -30,9 +31,37 @@ def checked(head):
     return bool(checks) and all(c["conclusion"] == "success" for c in checks)
 
 
+def ready_prs(base, repo):
+    # Renovate often opens a PR seconds before this step. Poll only this batch,
+    # re-reading the author, base and exact head before accepting a green check.
+    pending = [pr["number"] for pr in api("pulls?state=open&base=main&per_page=100")
+               if candidate(pr, base, repo)]
+    deadline = time.monotonic() + 300
+    while pending:
+        waiting = []
+        for number in pending:
+            pr = api(f"pulls/{number}")
+            if not candidate(pr, base, repo):
+                continue
+            state = pr["mergeable_state"]
+            if state == "clean" and checked(pr["head"]["sha"]):
+                yield pr
+            elif state in ("unknown", "blocked", "clean"):
+                waiting.append(number)
+            else:
+                print(f"PR #{number} held for review: {state}")
+        if not waiting:
+            return
+        if time.monotonic() + 20 > deadline:
+            print(f"Still waiting for validation or branch rules: {waiting}")
+            return
+        print(f"Waiting for validation or branch rules: {waiting}", flush=True)
+        time.sleep(20)
+        pending = waiting
+
+
 def review(pr, base):
     number, head = pr["number"], pr["head"]["sha"]
-    require(pr["mergeable_state"] == "clean" and checked(head), "waiting for checks or rebase")
     # Only read blobs. Never check out the candidate or execute PR-provided scripts.
     git("-c", "credential.helper=!gh auth git-credential", "fetch", "--no-tags", "origin",
         f"refs/pull/{number}/head")
@@ -56,14 +85,9 @@ def main():
     base, repo = os.environ["GITHUB_SHA"], os.environ["GITHUB_REPOSITORY"]
     require(git("rev-parse", "HEAD") == base, "unexpected workflow revision")
     candidates = 0
-    for summary in api("pulls?state=open&base=main&per_page=100"):
-        if not candidate(summary, base, repo):
-            continue
+    for pr in ready_prs(base, repo):
         candidates += 1
-        n = summary["number"]
-        pr = api(f"pulls/{n}")
-        if not candidate(pr, base, repo):
-            continue
+        n = pr["number"]
         try:
             review(pr, base)
         except (ValueError, KeyError, subprocess.SubprocessError) as exc:

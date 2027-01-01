@@ -17,7 +17,7 @@ Set `RENOVATE_ENABLED` to `false` to pause scheduled scans. Manual dispatch rema
 
 ## Automatic review and deployment
 
-The private app can merge one eligible PR per non-preview scan. Native Renovate auto-merge stays off. The workflow runs scripts/updates/merge.py on trusted main so a digest change alone never qualifies.
+The private app can merge one eligible PR per non-preview scan. When new PRs are waiting on validation or branch rules, the workflow rechecks them every 20 seconds for up to five minutes. Later scans reconsider outstanding PRs. Native Renovate auto-merge stays off. The workflow runs scripts/updates/merge.py on trusted main so a digest change alone never qualifies.
 
 - Require a current, clean private-app PR with the GitHub Actions validate check on its exact head. Only one image in a home project or the VPS release manifest may change. A new digest must be pinned.
 - Compare release metadata for both immutable images on the target platform. Home uses linux/amd64 and the VPS uses linux/arm64. Only stable, increasing patch or minor versions in the same nonzero major qualify. Unknown versions, rebuilds, prereleases, major changes, variant switches and grouped updates need human review. An exact version tag resolving to the digest can supply evidence when metadata is missing.
