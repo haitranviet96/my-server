@@ -237,14 +237,16 @@ in
         check_snap "BackupData/@mydata" "/media/BackupData/@mydata" "mydata"
       fi
 
-      # 5. Check Google Drive sync freshness (<= 25h)
-      if systemctl is-active --quiet gdrive-backup.service; then
-        START_TS=$(systemctl show -p ActiveEnterTimestamp --value gdrive-backup.service 2>/dev/null || true)
-        if [ -n "$START_TS" ]; then
-          START_EPOCH=$(date -d "$START_TS" +%s 2>/dev/null || echo "$NOW")
-          if [ $((NOW - START_EPOCH)) -gt $((6 * 3600)) ]; then
-            ISSUES+=("Google Drive backup appears stuck (running for $(( (NOW - START_EPOCH) / 3600 ))h)")
-          fi
+      # 5. Read the oneshot state and process start together, even before first success.
+      DRIVE_SUMMARY="Google Drive backup succeeded within 25h."
+      DRIVE_STATUS=$(systemctl show --timestamp=unix -p ActiveState -p ExecMainStartTimestamp gdrive-backup.service)
+      if grep -qx 'ActiveState=activating' <<< "$DRIVE_STATUS"; then
+        DRIVE_SUMMARY="Google Drive backup is still running."
+        START_EPOCH=$(sed -n 's/^ExecMainStartTimestamp=@\([0-9]\+\)$/\1/p' <<< "$DRIVE_STATUS")
+        if [[ -z "$START_EPOCH" ]] || (( START_EPOCH <= 0 || START_EPOCH > NOW )); then
+          ISSUES+=("Cannot determine Google Drive backup start time")
+        elif (( NOW - START_EPOCH >= 6 * 3600 )); then
+          ISSUES+=("Google Drive backup appears stuck (running for $(( (NOW - START_EPOCH) / 3600 ))h)")
         fi
       elif [ -f /var/lib/backup-status/gdrive-last-success ]; then
         LAST_GDRIVE=$(cat /var/lib/backup-status/gdrive-last-success)
@@ -289,7 +291,7 @@ in
       if [ "$(date +%u)" = "7" ] || [ "''${FORCE_SUMMARY:-0}" = "1" ]; then
         ${sendTelegramAlert}/bin/send-telegram-alert \
           "✅ <b>Weekly Backup Health Check: All OK ($HOST)</b>" \
-          "All backup timers are active, Btrfs device error counters are 0, and local + BackupSystem + BackupData + Google Drive backups are fresh (&lt;25h)."
+          "All backup timers are active, Btrfs device error counters are 0, and local, BackupSystem and BackupData snapshots are fresh. $DRIVE_SUMMARY"
       fi
     '';
   };

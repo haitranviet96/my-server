@@ -1,4 +1,4 @@
-"""Test the four stateful services without a Docker daemon or any real keys."""
+"""Test monitoring deployments without a Docker daemon or any real keys."""
 import os
 from pathlib import Path
 import subprocess

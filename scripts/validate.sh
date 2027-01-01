@@ -2,6 +2,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# A forced add bypasses .gitignore. The shared defaults are public, and the
+# service files below must pass the SOPS checks before Compose loads anything.
+unexpected_env=$(git ls-files -- '*.env' ':(exclude)services/docker.env' \
+  ':(exclude,glob)services/*/config.env' ':(exclude,glob)services/*/pgadmin.env')
+if [[ -n "$unexpected_env" ]]; then
+  echo "Unexpected tracked .env file. Keep local environment files out of Git." >&2
+  exit 1
+fi
+
 python3 -B -m scripts.readme --base "${README_BASE:-}" --author "${README_AUTHOR:-}"
 
 shopt -s globstar nullglob
@@ -80,6 +89,15 @@ for file in services/*/compose.yml services/*/docker-compose*.yml; do
   printf 'Validating %s\n' "$file"
   docker compose --env-file /dev/null -f "$file" config --quiet --no-env-resolution
 done
+
+# Frigate's internal API bypasses authentication, even on a different host port.
+docker compose --env-file /dev/null -f services/frigate/compose.yml \
+  config --format json --no-env-resolution |
+  jq -e '.services.frigate |
+    .network_mode != "host" and
+    all(.ports[]?; .target != 5000) and
+    any(.ports[]?; .target == 8971 and .published == "8971" and .protocol == "tcp")' >/dev/null ||
+  { echo "Keep Frigate port 5000 internal and publish TCP 8971 for Caddy" >&2; exit 1; }
 
 # The optional tailnet overlay must never add a wildcard host binding.
 docker compose --env-file /dev/null -f services/caddy/compose.yml \

@@ -1,3 +1,4 @@
+.env
 **/.decrypted*
 **/*.dev.env
 **/*.local.env

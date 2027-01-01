@@ -274,6 +274,8 @@
     serviceConfig = {
       Type = "oneshot";
       User = "root";
+      # A oneshot stays activating for the entire copy. Timeout triggers OnFailure.
+      TimeoutStartSec = "6h";
       StateDirectory = "gdrive-backup";
       StateDirectoryMode = "0700";
       UMask = "0077";
