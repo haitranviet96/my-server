@@ -1,4 +1,4 @@
-"""Only compare immutable linux/amd64 manifests. No code from PR branches runs here."""
+"""Only compare immutable manifests for the target architecture. No code from PR branches runs here."""
 import hashlib
 import json
 import os
@@ -10,8 +10,11 @@ ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = json.loads((ROOT / "services/inventory.json").read_text())
 PROJECTS = set(INVENTORY["home"] + INVENTORY["manual"])
 BASELINES = json.loads(Path(__file__).with_name("baselines.json").read_text())
+VPS_PATH = "infra/vps/images/compose.yml"
+VPS_IMAGES = {"vaultwarden": "vaultwarden/server", "uptime-kuma": "louislam/uptime-kuma"}
 DIGEST = r"sha256:[0-9a-f]{64}"
-VERSION = r"v?([1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+STABLE = r"([1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
+VERSION = "v?" + STABLE
 IMAGE = re.compile(r"( +image: |FROM )([a-z0-9][a-z0-9./_-]*)(:[\w.-]+)?(@sha256:[0-9a-f]{64})?( AS builder)?")
 EXTRA = {"frigate": "hwaccel.yml", "jellyfin": "transcode.yml",
          "immich": "docker-compose-pgadmin.yml", "caddy": "Dockerfile"}
@@ -22,7 +25,25 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
+def vps_pins(text):
+    pins = {}
+    for service, repo in VPS_IMAGES.items():
+        matches = re.findall(rf"^  {service}:\n    image: ({re.escape(repo)}:[^\s]+)$", text, re.M)
+        require(len(matches) == 1 and re.fullmatch(
+            rf"{re.escape(repo)}:{STABLE}@{DIGEST}", matches[0]), "unexpected VPS image pin")
+        pins[service] = matches[0]
+    return pins
+
+
 def change(path, before, after):
+    if path == VPS_PATH:
+        old, new = vps_pins(before), vps_pins(after)
+        changed = [key for key in old if old[key] != new[key]]
+        require(len(changed) == 1, "expected one VPS service")
+        key = changed[0]
+        require(before.replace(old[key], new[key], 1) == after, "unexpected VPS edit")
+        return old[key], new[key]
+
     parts = path.split("/")
     require(len(parts) == 3 and parts[0] == "services" and parts[1] in PROJECTS, "unknown service")
     _, project, filename = parts
@@ -47,23 +68,23 @@ def change(path, before, after):
     return pairs.pop()
 
 
-def inspect(ref, mode):
+def inspect(ref, mode, arch):
     # Keep the GitHub App token out of the registry process.
     return subprocess.check_output(
-        ["skopeo", "--override-os", "linux", "--override-arch", "amd64", "inspect",
-         mode, "docker://" + ref], timeout=45, stderr=subprocess.DEVNULL,
+        ["skopeo", "--override-os", "linux", "--override-arch", arch, "inspect",
+         "--no-creds", "--retry-times", "2", mode, "docker://" + ref], timeout=90, stderr=subprocess.DEVNULL,
         env={"PATH": os.environ["PATH"], "HOME": os.environ["HOME"]})
 
 
-def release(pin):
+def release(pin, arch="amd64"):
     ref, digest = pin.split("@")
     repo, _, tag = ref.partition(":")
     if "/" not in repo:
         repo = "docker.io/library/" + repo
     elif "." not in repo.split("/")[0]:
         repo = "docker.io/" + repo
-    cfg = json.loads(inspect(repo + "@" + digest, "--config"))
-    require(cfg.get("architecture") == "amd64" and cfg.get("os") == "linux", "wrong platform")
+    cfg = json.loads(inspect(repo + "@" + digest, "--config", arch))
+    require(cfg.get("architecture") == arch and cfg.get("os") == "linux", "wrong platform")
     config = cfg["config"]
     label = (config.get("Labels") or {}).get("org.opencontainers.image.version")
     versions = []
@@ -86,17 +107,18 @@ def release(pin):
             versions.append(tuple(map(int, m.groups())))
     tagged = re.fullmatch(VERSION, tag)
     if tagged:
-        if not versions:
-            raw = inspect(repo + ":" + tag, "--raw")
+        if not versions or arch == "arm64":
+            raw = inspect(repo + ":" + tag, "--raw", arch)
             require("sha256:" + hashlib.sha256(raw).hexdigest() == digest, "tag does not resolve to pin")
         versions.append(tuple(map(int, tagged.groups())))
     require(len(set(versions)) == 1, "missing or conflicting release evidence")
     return versions[0]
 
 
-def verify(old, new):
+def verify(old, new, path=None):
     require(old.split("@")[1] != new.split("@")[1], "unchanged artifact")
-    start, end = release(old), release(new)
+    arch = "arm64" if path == VPS_PATH else "amd64"
+    start, end = release(old, arch), release(new, arch)
     require(start[0] == end[0] and start < end, "not a stable patch or minor upgrade")
     print(f"Confirmed {start} -> {end}")
 
@@ -116,4 +138,8 @@ def merged():
 
 
 if __name__ == "__main__":
-    verify(*merged()[1:])
+    path, old, new = merged()
+    verify(old, new, path)
+    if "GITHUB_OUTPUT" in os.environ:
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print("target=" + ("vps" if path == VPS_PATH else "home"), file=output)

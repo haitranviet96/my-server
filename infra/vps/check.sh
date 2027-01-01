@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 # Syntax checks only. These values do not reach the VPS.
 export VPS_INGRESS_IP=192.0.2.10 HOME_TAILNET_IP=100.64.0.1 VPS_TAILNET_IP=100.64.0.2
 export VAULTWARDEN_VERSION=1.37.5 KUMA_VERSION=2.2.1 VAULTWARDEN_ENV_FILE=/dev/null
+docker compose --env-file /dev/null -f images/compose.yml config --quiet
 docker compose -f compose.yml config --format json | python3 -B check_bindings.py
 VPS_INGRESS_IPV6=2001:db8::20 docker compose -f compose.yml -f compose.ipv6.yml config --format json |
   python3 -B check_bindings.py --dual-stack

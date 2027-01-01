@@ -41,7 +41,7 @@ jobs:
         with:
           client-id: ${{ vars.RENOVATE_CLIENT_ID }}
           private-key: ${{ secrets.RENOVATE_PRIVATE_KEY }}
-      - name: Check container images
+      - name: Check container images and Nix flake inputs
         env:
           RENOVATE_TOKEN: ${{ steps.app.outputs.token }}
           RENOVATE_REPOSITORIES: ${{ github.repository }}
@@ -57,5 +57,6 @@ jobs:
       - name: Review checked image PRs and merge at most one eligible release
         if: github.event_name == 'schedule' || !inputs.dry_run
         env:
+          VPS_UPDATES_ENABLED: ${{ vars.VPS_UPDATES_ENABLED }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
         run: nix shell --inputs-from ./infra nixpkgs#skopeo --command python3 -m scripts.updates.merge

@@ -84,7 +84,7 @@ export UPLOAD_LOCATION=/tmp/validation/uploads DB_DATA_LOCATION=/tmp/validation/
 export DB_USERNAME=example DB_PASSWORD=example DB_DATABASE_NAME=example IMMICH_VERSION=release
 export HOME_TAILNET_IP=100.64.0.1 VPS_TAILNET_IP=100.64.0.2 VAULTWARDEN_ENV_FILE=/dev/null
 export KUMA_VERSION=2 VAULTWARDEN_VERSION=latest
-for file in services/*/compose.yml services/*/docker-compose*.yml; do
+for file in infra/vps/images/compose.yml services/*/compose.yml services/*/docker-compose*.yml; do
   [[ "$file" == services/homepage/* ]] && continue
   printf 'Validating %s\n' "$file"
   docker compose --env-file /dev/null -f "$file" config --quiet --no-env-resolution

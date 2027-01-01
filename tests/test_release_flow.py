@@ -1,0 +1,120 @@
+"""Exercise review, merge and push verification with a local Git remote."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts import readme
+from scripts.updates import merge, policy, vps
+
+REPO = "test/server"
+IMAGE = "services/glances/compose.yml"
+CHECK = {"context": "validate", "integration_id": 15368}
+
+
+class ReleaseFlow(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(temp.name)
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        self.git("config", "commit.gpgsign", "false")
+        self.git("remote", "add", "origin", temp.name)
+        self.pins = (policy.ROOT / policy.VPS_PATH).read_text()
+        for path, data in [(IMAGE, "    image: nicolargo/glances:latest@sha256:" + "a" * 64),
+                           (policy.VPS_PATH, self.pins), ("infra/flake.lock", "{}")]:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            Path(path).write_text(data)
+        self.git("add", ".")
+        self.git("commit", "-qm", "base")
+        self.base = self.git("rev-parse", "HEAD")
+        self.merges = []
+
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], text=True, stderr=subprocess.PIPE).strip()
+
+    def api(self, path, *args):
+        if path.startswith("pulls?"):
+            return [self.pr]
+        if path == "pulls/1":
+            return self.pr
+        if path == f"commits/{self.head}/check-runs":
+            return {"check_runs": [{"name": "validate", "app": {"id": 15368}, "conclusion": "success"}]}
+        if path == "rules/branches/main":
+            return [{"type": "required_status_checks", "parameters": {
+                "strict_required_status_checks_policy": True, "required_status_checks": [CHECK]}}]
+        if path == "branches/main":
+            return {"commit": {"sha": self.git("rev-parse", "main")}}
+        self.assertEqual(path, "pulls/1/merge")
+        self.assertEqual(args, ("-X", "PUT", "-f", "merge_method=merge", "-f", "sha=" + self.head))
+        self.git("merge", "--no-ff", "-qm", "merge", self.head)
+        self.merges.append(self.head)
+        return {"merged": True}
+
+    def candidate(self, path, data):
+        self.git("switch", "-qc", "renovate/test")
+        Path(path).write_text(data)
+        self.git("commit", "-qam", "release")
+        self.head = self.git("rev-parse", "HEAD")
+        self.git("update-ref", "refs/pull/1/head", self.head)
+        self.git("switch", "-q", "main")
+        self.pr = dict(state="open", number=1, draft=False, user={"id": merge.BOT},
+                       base={"ref": "main", "sha": self.base}, mergeable_state="clean",
+                       head={"repo": {"full_name": REPO}, "ref": "renovate/test", "sha": self.head})
+
+    def scan(self, enabled=False, arch="amd64", version="1.2.4"):
+        with patch.dict(os.environ, GITHUB_SHA=self.base, GITHUB_REPOSITORY=REPO,
+                        VPS_UPDATES_ENABLED=str(enabled).lower(), BEFORE=self.base), \
+                patch.object(merge, "api", side_effect=self.api), \
+                patch.object(policy, "release", side_effect=[(1, 2, 3), tuple(map(int, version.split(".")))] * 2) as read:
+            merge.main()
+            if not self.merges:
+                return
+            self.assertEqual(self.merges, [self.head])
+            readme.check_change(self.base, str(merge.BOT), Path.cwd())
+            path, old, new = policy.merged()
+            policy.verify(old, new, path)
+            self.assertEqual([call.args for call in read.call_args_list], [(old, arch), (new, arch)] * 2)
+            if arch == "arm64":
+                self.assertEqual(vps.requests(False), [[old, new]])
+            return path
+
+    def test_home_patch_and_major(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        self.assertIsNone(self.scan(version="2.0.0"))
+        self.assertEqual(self.scan(), IMAGE)
+
+    def test_pending_checks_retried(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        self.pr["mergeable_state"] = "blocked"
+        with patch.object(merge.time, "sleep", side_effect=lambda _: self.pr.update(mergeable_state="clean")) as wait:
+            self.assertEqual(self.scan(), IMAGE)
+            wait.assert_called_once_with(20)
+
+    def test_pending_checks_cannot_wait_forever(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        self.pr["mergeable_state"] = "blocked"
+        with patch.object(merge.time, "monotonic", side_effect=[0, 301]), patch.object(merge.time, "sleep") as wait:
+            self.assertIsNone(self.scan())
+            wait.assert_not_called()
+
+    def test_vps_gate_and_minor(self):
+        pin = policy.vps_pins(self.pins)["vaultwarden"]
+        new = "vaultwarden/server:1.999.0@sha256:" + "c" * 64
+        self.candidate(policy.VPS_PATH, self.pins.replace(pin, new))
+        self.assertIsNone(self.scan())
+        self.assertEqual(self.scan(True, "arm64", "1.3.0"), policy.VPS_PATH)
+
+    def test_nix_lock_is_review_only(self):
+        self.candidate("infra/flake.lock", json.dumps({"version": 7}))
+        self.assertIsNone(self.scan(True))
+        self.git("merge", "--no-ff", "-qm", "manual merge", self.head)
+        readme.check_change(self.base, str(merge.BOT), Path.cwd())
+        with self.assertRaisesRegex(ValueError, "Update README"):
+            readme.check_change(self.base, "123", Path.cwd())

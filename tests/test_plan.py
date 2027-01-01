@@ -76,7 +76,7 @@ class WorkflowSafety(unittest.TestCase):
         self.assertCountEqual(paths, [
             *(f"services/{project}/**" for project in PROJECTS),
             "services/docker.env", "infra/**/*.nix", "infra/**/*.lock", "infra/**/*.conf",
-            "infra/**/secrets.yaml", "infra/modules/recover-gateway.sh", "!infra/vps/**",
+            "infra/**/secrets.yaml", "infra/modules/recover-gateway.sh", "!infra/vps/**", "infra/vps/images/compose.yml",
             "scripts/backup/gdrive-sync.sh",
         ])
 
