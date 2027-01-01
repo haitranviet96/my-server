@@ -1,48 +1,160 @@
 # Renovate updates
 
-Renovate opens up to four concurrent pull requests across home images under `services/`, two [VPS image pins](../infra/vps/images/compose.yml) and the NixOS flake. The [home inventory](../services/inventory.json) defines the projects eligible for release review, including manual projects. Renovate ignores the former home copies of Vaultwarden and Uptime Kuma. The configuration does not install the app or change GitHub settings.
+Use this guide to decide whether a pull request needs your review and
+what can restart after a merge. For a failed rollout, go to [recovery](#recovery).
 
-## Run Renovate with GitHub Actions
+When enabled, [Renovate](../.github/workflows/renovate.yml) runs daily at
+**06:17 Bangkok time**. It can have four PRs open at once. The private
+GitHub App can merge **at most one** verified image update per live scan.
 
-The repository runs the Renovate CLI from the same locked Nix package as validation. It runs on GitHub-hosted Ubuntu runners. No Mend account, home runner or persistent service is needed.
+## Decide who reviews a PR
 
-1. Require pull requests and the GitHub Actions `validate` check on `main`. Give the app no bypass.
-2. [Register a private GitHub App](https://github.com/settings/apps/new) under the repository owner. Pick a unique name, set the homepage to the repository URL, disable webhooks and choose installation only on this account. Leave callbacks and event subscriptions empty.
-3. For this policy, grant **Contents**, **Pull requests** and **Issues** read and write. Grant **Administration**, **Checks** and **Commit statuses** read only. Metadata read access is automatic. Leave other permissions off. This setup omits workflow edits, alert integration and merge queues. See [Renovate GitHub authentication](https://docs.renovatebot.com/modules/platform/github/#running-as-a-github-app).
-4. Install it on this repository only. Generate a private key. In repository Settings → Secrets and variables → Actions, add the entire PEM as secret `RENOVATE_PRIVATE_KEY` and the app client ID as variable `RENOVATE_CLIENT_ID`. Never commit the PEM or put it in a variable. The [token action](https://github.com/actions/create-github-app-token) scopes the installation token to this repository.
-5. On `main`, open Actions → Renovate → Run workflow. Leave the preview checkbox selected. Confirm the run authenticates, scans only this repository and reports proposed changes without writing them. A preview cannot verify actual PR creation.
-6. Set repository variable `RENOVATE_ENABLED` to `true` to enable the daily 06:17 Bangkok schedule. To run immediately, dispatch manually with preview unchecked. Confirm the first PR triggers `validate`. Review digest pins against the deployed images and check backups before any migration.
+| Change | Decision |
+| --- | --- |
+| One stable patch or minor upgrade within the same nonzero major | Eligible for automatic review |
+| Major version, prerelease, rebuild, variant switch, or grouped update | Review manually |
+| Missing or conflicting version evidence, or unknown starting image | Review manually |
+| Monday NixOS lock refresh | [Review the hosted build](#weekly-nixos-updates) and merge manually |
 
-Set `RENOVATE_ENABLED` to `false` to pause scheduled scans. Manual dispatch remains available. Cancel active runs and uninstall the app to revoke access. Remove the private key secret if retiring the integration.
+A digest identifies an exact image. **A different digest alone doesn't
+prove a version upgrade.** The [release policy](../scripts/updates/policy.py)
+compares both images on `linux/amd64` for home or `linux/arm64` for the VPS.
 
-## Automatic review and deployment
+<details>
+<summary>Why is an image PR still open?</summary>
 
-The private app can merge one eligible PR per non-preview scan. When new PRs are waiting on validation or branch rules, the workflow rechecks them every 20 seconds for up to five minutes. Later scans reconsider outstanding PRs. Native Renovate auto-merge stays off. The workflow runs scripts/updates/merge.py on trusted main so a digest change alone never qualifies.
+- **Checks pending.** The [merge script](../scripts/updates/merge.py) on
+  trusted `main` polls every 20 seconds for up to five minutes. Later scans
+  reconsider pending PRs. Renovate's own auto-merge is off.
+- **Branch changed.** The private app's PR must be clean and up to date.
+  GitHub Actions must pass `validate` on the exact commit being merged.
+- **Image unknown.** The PR must pin one image in one supported file.
+  For a first pin, check the [recorded baseline](../scripts/updates/baselines.json)
+  against the deployed image. A committed digest takes precedence.
+- **Version unclear.** An exact version tag that resolves to the digest can
+  supply missing version evidence. Review Immich server and machine learning
+  variables together because Renovate skips those interpolated references.
+- **VPS releases paused.** Both automatic merge and deployment of
+  [VPS pins](../infra/vps/images/compose.yml) require `VPS_UPDATES_ENABLED=true`.
 
-- Require a current, clean private-app PR with the GitHub Actions validate check on its exact head. Only one image in a home project or the VPS release manifest may change. A new digest must be pinned.
-- Compare release metadata for both immutable images on the target platform. Home uses linux/amd64 and the VPS uses linux/arm64. Only stable, increasing patch or minor versions in the same nonzero major qualify. Unknown versions, rebuilds, prereleases, major changes, variant switches and grouped updates need human review. An exact version tag resolving to the digest can supply evidence when metadata is missing.
-- The first pin of a moving tag needs a known digest from scripts/updates/baselines.json. The initial entries came from the running home host. Once pinned, the committed digest takes precedence. Review missing baselines manually. Coordinate Immich server and machine learning variables separately because Renovate skips those interpolated references.
-- After merge the push workflow rechecks the release. Only pushes from the private bot use the release job. Human pushes retain the ordinary deployment selection. For a maintainer merge, validation checks the associated GitHub PR, merge SHA, second parent and author to recognize an app-only diff. This documentation exception never grants deployment rights. Stopped projects and inactive hardware profiles stay inactive.
-- The home job checks Compose identity, configuration hash, health and media activity. It verifies the previous image for registry services. It updates only the changed service and checks image identity, mounts and readiness. Drift or missing credentials can block deployment after merge. Resolve the mismatch before retrying. Caddy's legacy mount requires reconciliation before automatic replacement.
+</details>
 
-## VPS release checks
+## Check what deployed
 
-The [release manifest](../infra/vps/images/compose.yml) is input to Renovate only. The [live stack](../infra/vps/compose.yml) still reads its private `.env`. Only Vaultwarden and Uptime Kuma qualify. The hosted jobs verify the exact vendor tag and digest on ARM64 before and after merge. The home runner passes the old and new pins to the [forced command](../infra/vps/update.py) over Tailscale. No workflow script is piped into a remote shell.
+Follow both **Renovate** and **Deploy home services** in Actions.
+A successful merge can still leave the old version running.
 
-The command verifies the stack checksum, app identity, mounted data, effective settings, healthy state and a successful restore receipt within 26 hours. It refuses a running or failed backup. It resolves the new tag independently, compares its digest, retains the previous image, then replaces only the selected version in `/srv/my-server/.env` with `version@sha256:…`. Compose recreates just that app and waits for health. Caddy and the other app stay running. Allow a brief interruption to the updated service.
+- **Maintainer merge** — The [ordinary home plan](../infra/DEPLOYMENT-CHECKLIST.md)
+  applies. Reconcile a manually merged VPS pin on the VPS yourself.
+- **Private app merge** — The push workflow rechecks the release.
+  The home runner updates only the affected running service. If home is
+  offline, VPS releases wait while the VPS continues serving traffic.
 
-Use **Actions → Deploy home services → Run workflow** on `main` with **check_vps** selected to verify both pins, SSH access, health and backups without pulling images or changing containers. Leave `VPS_UPDATES_ENABLED` unset or false during setup or recovery. It gates both automatic merge and deployment for VPS pins. A manually merged VPS pin will need manual reconciliation. See [access setup and rotation](../infra/vps/README.md#restricted-release-access).
+### Home releases
 
-## Weekly NixOS updates
+All [listed projects](../services/inventory.json) qualify for review,
+including manual projects. Stopped services and inactive hardware profiles
+stay off.
 
-On Mondays in Bangkok the daily scan can refresh `infra/flake.lock` with Renovate's Nix lock maintenance. The host tracks `nixos-unstable`. Flake revisions do not have patch or minor semantics. Only a lock-only app PR gets the documentation exception. The hosted `validate` job evaluates the host and builds lock changes with `nix build --no-link --no-write-lock-file ./infra#nixosConfigurations.myserver.config.system.build.toplevel`. Review the input revisions, build result and service changes before merging.
+The [home job](../scripts/updates/deploy.py) checks the Compose project,
+configuration, health, media activity, and previous registry image.
+After replacement, it checks the image, mounts, and readiness.
+Resolve configuration drift, missing credentials, or a legacy Caddy mount
+before retrying.
 
-The image merger rejects flake changes. After a manual merge, `verify_host` compares the desired system with the active, booted and default systems. A mismatch is expected until the operator activates the reviewed generation and reboots if necessary. No workflow switches the host or schedules a reboot.
+### VPS release checks
+
+Only **Vaultwarden** and **Uptime Kuma** qualify. The
+[release manifest](../infra/vps/images/compose.yml) supplies ARM64 image
+pins. **Never deploy it as a stack.** The [live stack](../infra/vps/compose.yml)
+reads `/srv/my-server/.env`.
+
+1. Hosted jobs verify vendor tags and digests before and after merge.
+2. The home runner sends the old and new pins over Tailscale to the
+   [restricted command](../infra/vps/update.py).
+3. The command checks the Compose checksum, app identity, mounts, settings,
+   and health. It requires an active timer, a successful idle backup job,
+   and a verified restore within **26 hours**.
+4. The VPS independently verifies the new image, retains the old one, and
+   writes `version@sha256:…` to the selected app's entry in `.env`.
+5. Compose recreates that app and waits for health. Expect a brief
+   interruption. Caddy and the other app keep running.
+
+To check both apps without deployment, run the [read-only VPS check](../infra/vps/README.md#check-both-apps).
+
+### Weekly NixOS updates
+
+On Mondays, Renovate can refresh [flake.lock](../infra/flake.lock) for
+`nixos-unstable`. Flake revisions don't follow patch or minor version rules.
+
+1. Review the input revisions and affected services.
+2. Confirm the hosted [validate job](../.github/workflows/validate.yml)
+   builds the full NixOS system for the lock PR.
+3. After merging manually, [check the host paths](../infra/DEPLOYMENT-CHECKLIST.md#if-host-verification-fails).
+   Activation and reboot are manual.
+
+The [README check](../scripts/readme.py) exempts the private app's
+lock-only or qualifying image-only change. For a maintainer merge, validation
+checks the linked PR, author, merge commit, and second parent. This exception
+grants no deployment rights.
 
 ## Recovery
 
-A deployment may interrupt the affected service. Before replacement the job tags its current image as `my-server-rollback/<container>:previous`. FlareSolverr, Glances and Caddy attempt automatic image rollback on failure. For stateful applications the job fails and retains the image for recovery. Check schema compatibility and restore matching data from backup if needed before reverting an application. The tag alone cannot undo data changes.
+**Preserve app data first.** The saved image tag
+`my-server-rollback/CONTAINER:previous` can't reverse a database migration.
+Use the container name from the failed job in place of `CONTAINER`.
 
-For a failed VPS update, pause VPS updates and compare the recorded pins, the version in the private `.env` and the running container. The new pin stays on disk after replacement starts. Preserve app data and check migration compatibility before changing it back. Use the [verified backup procedure](../infra/vps/backup/README.md) if a matching database restore is needed. A failed health check never triggers an unattended database downgrade.
+1. Pause the affected automation. Set `VPS_UPDATES_ENABLED=false` for VPS
+   releases or `RENOVATE_ENABLED=false` for scheduled scans. Avoid live
+   manual scans and cancel active runs separately.
+2. Check the failed job and running image. For VPS failures, compare the
+   repository pin, private `.env`, and running container. The new pin can
+   remain on disk after a failed restart.
+3. Check schema compatibility before reverting. Only FlareSolverr, Glances,
+   and Caddy attempt automatic image rollback. For stateful apps, restore
+   matching data if needed. See [VPS recovery](../infra/vps/backup/README.md).
+4. Verify readiness and the intended version before resuming automation.
 
-To pause scans set RENOVATE_ENABLED to false and avoid non-preview dispatches. Cancel in-progress runs separately. Monitor both Renovate and Deploy home services. Verify the first real app PR and its push run before relying on unattended updates.
+## Set up the GitHub App
+
+The workflow uses the same locked Renovate package as validation on a
+GitHub-hosted runner. [Repository configuration](../renovate.json) alone
+doesn't install the app.
+
+<details>
+<summary>Configure permissions, preview a scan, and enable the schedule</summary>
+
+1. Require PRs and the GitHub Actions `validate` check on `main`.
+   Require up-to-date branches. Give the app no bypass.
+2. [Register a private GitHub App](https://github.com/settings/apps/new)
+   under the repository owner. Use a unique name and the repository URL.
+   Limit installation to this account, disable webhooks, and leave callbacks
+   and event subscriptions empty.
+3. Grant only the [app permissions](https://docs.renovatebot.com/modules/platform/github/#running-as-a-github-app)
+   listed here. GitHub supplies metadata read access automatically.
+
+   | Access | Repository permissions |
+   | --- | --- |
+   | Read and write | Contents, Pull requests, Issues |
+   | Read only | Administration, Checks, Commit statuses |
+
+4. Install the app only on this repository. Generate a private key.
+   In **Settings → Secrets and variables → Actions**, add both values.
+
+   | Name | Type | Value |
+   | --- | --- | --- |
+   | `RENOVATE_PRIVATE_KEY` | Secret | Entire PEM private key |
+   | `RENOVATE_CLIENT_ID` | Variable | App client ID |
+
+   Never commit the PEM or store it as a variable.
+5. On `main`, select **Actions → Renovate → Run workflow**. Leave preview
+   selected. Confirm authentication, repository scope, and proposed changes.
+   Preview doesn't create PRs.
+6. Set the repository variable `RENOVATE_ENABLED=true` for daily scans.
+   To run immediately, clear preview on a manual run. Check the first PR's
+   `validate` result, backups, and subsequent push run.
+
+To retire the integration, pause scans, cancel active runs, uninstall the
+app, and delete its secret. For VPS access, see [restricted release access](../infra/vps/README.md#restricted-release-access).
+
+</details>

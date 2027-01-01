@@ -1,35 +1,64 @@
-# my-server
+# My homelab
 
-An **x86-64 NixOS server at home** runs photo storage, media streaming, and camera recording. An **ARM64 Ubuntu VPS** handles public HTTPS and monitors the home network over Tailscale. Vaultwarden and Uptime Kuma run on the VPS so the vault and status page can stay online during a home outage.
+My photos, movies, and camera recordings live on **two 14 TB drives at home**.
+My password vault and status page live on **an ARM server in Oracle Cloud**.
+I can reboot the home server, watch it go offline in Uptime Kuma, and still
+sync my passwords.
 
-## Architecture
+![A NixOS home server connected over Tailscale to an ARM64 Ubuntu VPS in Oracle Cloud](docs/homelab.svg)
+
+## The machines
+
+| Hardware and software | Home server | Oracle Cloud VPS |
+| --- | --- | --- |
+| **Compute** | AMD Ryzen 7 PRO 5750G · 8 cores, 16 threads | ARM64 · 4 OCPUs |
+| **Memory** | 16 GiB DDR4 ECC | 24 GB |
+| **System** | [NixOS](infra/flake.nix) on an ASRock B550M Pro4 | [Ubuntu 26.04](infra/vps/playbook.yml) |
+| **Main workloads** | Immich, Jellyfin, Seerr, Frigate, Home Assistant | Caddy, Vaultwarden, Uptime Kuma |
+
+The Ryzen's integrated Radeon GPU handles [Jellyfin transcoding](services/jellyfin/transcode.yml)
+and [Frigate video decoding](services/frigate/hwaccel.yml). That saves a
+dedicated graphics card. [Network UPS Tools](infra/modules/ups.nix) monitors
+the CyberPower CP1500 AVR that powers the home server during an outage.
+
+The VPS gives me a view from outside my own network. Kuma checks public
+sites through public DNS and reaches private tools over Tailscale.
+
+## One address, two routes
+
+I use the same Jellyfin address everywhere, `jellyfin.haivita.top`.
+
+- **On the couch**, [Unbound](infra/modules/split-dns.nix) returns a local
+  address. The entire stream stays on my LAN.
+- **Away from home**, [Caddy on the VPS](infra/vps/caddy/Caddyfile) handles
+  HTTPS and forwards the request over Tailscale.
 
 ```mermaid
 flowchart TD
     Internet["Internet"] -->|HTTPS| Edge
-    subgraph VPS["Ubuntu VPS"]
-        Edge["Public Caddy"] --> Local["Vaultwarden and Kuma status page"]
-    end
-    subgraph Home["Home network"]
-        Gateway["Home gateway"] --> Apps["Immich, Jellyfin, Seerr<br/>and Home Assistant"]
-        Gateway -->|Frigate| Caddy["Home Caddy"]
-        Caddy --> Apps
-        Caddy --> Camera["Frigate"]
-        Caddy --> Tools["Private tools"]
+    subgraph Cloud["Oracle Cloud"]
+        Edge["Public Caddy"] --> Vault["Vaultwarden"]
+        Edge --> Status["Kuma status page"]
     end
     Edge -->|Tailscale| Gateway
-    Private["LAN or Tailscale clients"] -->|HTTPS| Caddy
+    Private["LAN or Tailscale clients"] -->|HTTPS| Proxy
+    subgraph Home["Home network"]
+        Gateway["Home gateway"] --> Apps["Immich · Jellyfin<br/>Seerr · Home Assistant"]
+        Gateway -->|Frigate requests| Proxy["Home Caddy"]
+        Proxy --> Apps
+        Proxy --> Cameras["Frigate"]
+        Proxy --> Tools["Private tools"]
+    end
+    Proxy -->|Tailscale| Dashboard["Kuma dashboard on VPS"]
 ```
 
-**One hostname, two paths.** Split DNS lets you use `jellyfin.haivita.top` wherever you are.
-
-- **On the internet**, [VPS Caddy](infra/vps/caddy/Caddyfile) forwards requests over Tailscale. The [home gateway](infra/vps/home-gateway.Caddyfile) checks the VPS address and requested hostname before routing traffic to Jellyfin.
-- **On the LAN**, [Unbound](infra/modules/split-dns.nix) resolves the same name to [home Caddy](services/caddy/Caddyfile). The stream stays on the local network.
-
-[Uptime Kuma](infra/vps/compose.yml) checks public sites through public DNS and private tools over Tailscale. At `up.haivita.top`, public visitors see the status page and private clients reach the dashboard through home Caddy.
+The [home gateway](infra/vps/home-gateway.Caddyfile) accepts requests
+from the VPS for just five hostnames. [Home Caddy](services/caddy/Caddyfile)
+handles private tools. That split lets `up.haivita.top` show visitors a
+public status page and give me the full Kuma dashboard through private DNS.
 
 <details>
-<summary>View public and private routes</summary>
+<summary>Explore the public and private routes</summary>
 
 <!-- BEGIN routes -->
 
@@ -44,25 +73,52 @@ flowchart TD
 
 </details>
 
-## Hosts and storage
+## How I use the disks
 
-| Host | Configuration | Backups |
-| --- | --- | --- |
-| **Home** | [NixOS](infra/flake.nix) configures networking, disks, virtual machines, and Docker. [Compose](services/) defines each service. | [btrbk](infra/modules/storage/btrbk.conf) replicates selected Btrfs snapshots to local backup disks. [rclone](scripts/backup/gdrive-sync.sh) copies selected files to Google Drive. |
-| **VPS** | [Ansible](infra/vps/playbook.yml) provisions Ubuntu. A [Compose stack](infra/vps/compose.yml) runs Caddy, Vaultwarden, and Kuma. | When enabled, [Restic](infra/vps/backup/README.md) stores encrypted backups on Google Drive. The job verifies a restore before pruning snapshots. |
+[mergerfs](infra/modules/storage/flake.nix) presents **28 TB of raw capacity**
+at `/mnt/data`. Each drive keeps its own Btrfs filesystem, so I can give
+personal files and replaceable media different backup policies.
 
-[mergerfs](infra/modules/storage/flake.nix) presents two home disks as `/mnt/data`. Only disk 1’s `archived` and `mydata` subvolumes in that pool have snapshot backups. Frigate writes recordings to an SSD first, then a daily job moves older footage to disk 1 outside the backup policy.
+| Drive | Role |
+| --- | --- |
+| Samsung 850 EVO · 250 GB SSD | NixOS, VM disks, and incoming camera recordings |
+| WD Ultrastar · 14 TB | Personal files, archives, and older camera footage |
+| WD Ultrastar · 14 TB | Media library |
+| Toshiba · 500 GB + 2 TB | Separate system and data backup targets |
 
-## How changes reach the hosts
+**The cameras write to SSD first.** At noon, a [systemd job](infra/modules/storage/flake.nix)
+moves older footage to the hard drive. Frigate sees both locations as
+one library, so moving a recording doesn't change its path.
 
-[GitHub Actions](.github/workflows/validate.yml) validates pull requests on hosted runners. On a matching push to `main`, the [planner](scripts/deploy/plan.py) maps changed paths to jobs. A [runner at home](.github/workflows/deploy.yml) updates selected Compose services, checks others in place, and compares NixOS system paths when host inputs change.
+**Only two folders in the pool get snapshot backups.** [btrbk](infra/modules/storage/btrbk.conf)
+replicates `archived` and `mydata` from the first disk. [rclone](scripts/backup/gdrive-sync.sh)
+copies selected files to Google Drive. If either folder appears on the
+second disk, [a Telegram alert](infra/modules/alert.nix) warns me that
+files there could miss their backups.
 
-[Renovate](docs/updates.md) scans daily. The private GitHub App waits up to five minutes for pending checks and can merge one verified, stable patch or minor image upgrade per scan. The home runner updates only the affected running service, including eligible manual or verification-only projects. For Vaultwarden and Uptime Kuma it sends the [ARM64 release pins](infra/vps/images/compose.yml) over Tailscale to a [restricted VPS command](infra/vps/update.py). The command requires a recent verified restore. A home outage delays updates while the VPS keeps serving traffic.
+On the VPS, [Restic](infra/vps/backup/backup.sh) encrypts the vault and
+Kuma backups. Each night the job restores the snapshot it just made and
+checks both SQLite databases before pruning older copies.
 
-On Mondays Renovate can also open a PR to refresh [NixOS flake inputs](infra/flake.lock). Hosted CI builds the system for lock changes. **Flake merges, NixOS activation, reboots and VPS provisioning remain manual.**
+## How I manage both machines
+
+- **[NixOS](infra/flake.nix)** lets me build the whole home system from a
+  flake and keep a previous generation ready for rollback.
+- **[Ansible](infra/vps/playbook.yml)** lets me configure Ubuntu around
+  existing Anbox and LXD services while preserving their network settings.
+- **[Docker Compose](services/)** keeps each app's configuration together.
+  At boot, [systemd checks the mounts](infra/modules/virtualization.nix)
+  before Docker starts, so a missing drive can't silently redirect writes
+  to the system SSD.
+- **[SOPS and age](.sops.yaml)** let me version encrypted settings alongside
+  the services that need them.
+- **[Renovate](docs/updates.md) and [GitHub Actions](.github/workflows/deploy.yml)**
+  check image versions for each CPU architecture. The private app can merge
+  one verified patch or minor upgrade per scan. I review NixOS updates and
+  decide when the host switches generations.
 
 <details>
-<summary>View deployment behavior by service</summary>
+<summary>See which home services deploy on an ordinary push</summary>
 
 <!-- BEGIN deployments -->
 
@@ -77,15 +133,9 @@ On Mondays Renovate can also open a PR to refresh [NixOS flake inputs](infra/fla
 
 </details>
 
-## Check a change
+## Operations guides
 
-Keep credentials encrypted with [SOPS](.sops.yaml). If routes or services change, refresh the tables with `python3 -B -m scripts.readme --write`. Run the checks from the repository root without deploying anything.
-
-```bash
-bash scripts/validate.sh
-bash infra/vps/check.sh  # For VPS changes
-```
-
-To check both live VPS apps without restarting them, run **Deploy home services** on `main` with **check_vps** selected. See [release checks and recovery](docs/updates.md) for prerequisites.
-
-Use the [home deployment checklist](infra/DEPLOYMENT-CHECKLIST.md) to preview the plan before merging. See the [VPS guide](infra/vps/README.md) for provisioning and recovery.
+[Home deployment](infra/DEPLOYMENT-CHECKLIST.md) ·
+[Release policy and rollback](docs/updates.md) ·
+[VPS operations](infra/vps/README.md) ·
+[Backup and recovery](infra/vps/backup/README.md)
