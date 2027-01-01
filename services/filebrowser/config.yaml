@@ -1,0 +1,16 @@
+http:
+  port: 8080
+  externalUrl: https://file.haivita.top
+  disableWebDAV: true
+server:
+  cacheDir: /tmp/cache
+  cacheDirMaxSizeMB: 512
+  sources:
+    - path: /srv
+      name: Files
+      config:
+        defaultEnabled: true
+        # Browse on demand without indexing the entire disk pool.
+        rules:
+          - folderPath: /
+            viewable: true

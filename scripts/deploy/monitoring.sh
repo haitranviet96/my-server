@@ -26,6 +26,13 @@ fi
 unset SOPS_AGE_KEY
 compose=(docker compose --env-file /dev/null -f "$dir/compose.yml")
 export COMPOSE_IGNORE_ORPHANS=true
+# Resolve ./config.yaml against the persistent home checkout.
+recreate=()
+if [[ $service == filebrowser ]]; then
+  # Compose hashes exclude bind-mounted file contents.
+  recreate=(--force-recreate)
+  compose+=(--project-directory /home/haitv/my-server/services/filebrowser)
+fi
 # Do not write environment values to the log or pass them as command arguments.
 "${compose[@]}" config --format json | jq -e --arg s "$service" '
   select((.services | keys) == [$s] and .services[$s].container_name == $s)
@@ -45,11 +52,15 @@ docker network inspect "$(jq -r .project "$work/expected.json")" >/dev/null
 docker exec caddy curl -fs --max-time 5 -o /dev/null "http://$service:$port/" ||
   { echo "$service failed the pre-deployment HTTP check" >&2; exit 1; }
 hash=$("${compose[@]}" config --hash "$service")
-if [[ $hash == "$service $(jq -r .hash "$work/live.json")" ]]; then
+if [[ ${#recreate[@]} == 0 && $hash == "$service $(jq -r .hash "$work/live.json")" ]]; then
   echo "$service already matches"
 else
   echo "Updating $service with the existing image"
-  "${compose[@]}" up -d --no-deps --pull never --no-build --wait --wait-timeout 180 "$service"
+  "${compose[@]}" up -d --no-deps --pull never --no-build --wait --wait-timeout 180 "${recreate[@]}" "$service"
+fi
+if [[ $service == filebrowser ]]; then
+  docker exec -i filebrowser cmp -s - /home/filebrowser/config.yaml < services/filebrowser/config.yaml ||
+    { echo "Update services/filebrowser/config.yaml in the home checkout" >&2; exit 1; }
 fi
 [[ $(docker inspect --type container --format '{{.Image}}' "$service") == "$image" ]]
 for _ in {1..20}; do

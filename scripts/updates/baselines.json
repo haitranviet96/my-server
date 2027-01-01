@@ -1,5 +1,4 @@
 {
-  "filebrowser/filebrowser": "sha256:a469ea076d4a1b4b1d86a41d130f2f536cd9da996a2b1fb39c0d7635f9d89b9a",
   "ghcr.io/analogj/scrutiny:master-omnibus": "sha256:18689773150d6b8b53c94a435f40f7b6e946fd4a6d40b44c64fa2154a5b38941",
   "ghcr.io/blakeblackshear/frigate:stable": "sha256:8fb6d291e58e6ace8bf597a88090b54a4227f01f52573f3c7aec421e3de9821b",
   "ghcr.io/seerr-team/seerr:latest": "sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2",

@@ -2,13 +2,19 @@ name: tools
 
 services:
   filebrowser:
-    image: filebrowser/filebrowser
+    image: gtstef/filebrowser:2.1.1-stable@sha256:a4b5a66f29307f288f38e418a0bf0ed0bd28b47f0993131339d84de07550022b
     container_name: filebrowser
-    user: 1000:100
+    user: "1000:100"
+    environment:
+      FILEBROWSER_CONFIG: /home/filebrowser/config.yaml
     volumes:
       - /mnt/data:/srv
-      - /home/haitv/.config/filebrowser:/database
-      - /home/haitv/.config/filebrowser:/config
+      - /home/haitv/.config/filebrowser-quantum:/home/filebrowser/data
+      - ./config.yaml:/home/filebrowser/config.yaml:ro
+    healthcheck:
+      start_period: 15s
+      start_interval: 3s
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
     restart: unless-stopped
     networks:
       - tools

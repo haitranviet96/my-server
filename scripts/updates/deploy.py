@@ -130,7 +130,10 @@ def prepare(root, path, secret):
         manifest.write_text(manifest.read_text().replace("$" + "{HOME}", "/home/haitv"))
     env = envfile if project in ("ghostcms", "immich") and not pgadmin else "/dev/null"
     manifest = directory / (Path(path).name if pgadmin else "compose.yml")
-    return directory, ["docker", "compose", "--env-file", str(env), "-f", str(manifest)]
+    compose = ["docker", "compose", "--env-file", str(env), "-f", str(manifest)]
+    if project == "filebrowser":
+        compose.extend(["--project-directory", "/home/haitv/my-server/services/filebrowser"])
+    return directory, compose
 
 
 def deploy(root, path, old, new, secret):
