@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = json.loads((ROOT / "services/inventory.json").read_text())
+RENOVATE = json.loads((ROOT / "renovate.json").read_text())
 PROJECTS = set(INVENTORY["home"] + INVENTORY["manual"])
 BASELINES = json.loads(Path(__file__).with_name("baselines.json").read_text())
 VPS_PATH = "infra/vps/images/compose.yml"
@@ -86,6 +87,8 @@ def change(path, before, after):
     parts = path.split("/")
     require(len(parts) == 3 and parts[0] == "services" and parts[1] in PROJECTS, "unknown service")
     _, project, filename = parts
+    # Existing PRs can outlive a change to Renovate's scan scope.
+    require(f"services/{project}/**" not in RENOVATE["ignorePaths"], "service excluded from Renovate")
     require(filename in ("compose.yml", EXTRA.get(project)), "unsupported manifest")
     old, new = before.splitlines(True), after.splitlines(True)
     require(len(old) == len(new), "not an image-only diff")

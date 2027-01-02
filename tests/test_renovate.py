@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OLD = "sha256:" + "a" * 64
 NEW = "sha256:" + "b" * 64
 REF = "example/vendor:latest@"
-PATH = "services/ghostcms/compose.yml"
+PATH = "services/glances/compose.yml"
 
 
 def config(version):
@@ -37,8 +37,13 @@ class VersionPolicy(unittest.TestCase):
         self.assertCountEqual(rule["matchPackageNames"], [name for name, _ in apps])
         for project in ("uptime-kuma", "vaultwarden"):
             self.assertNotIn(project, policy.PROJECTS)
-            self.assertIn(f"services/{project}/**", config["ignorePaths"])
-        for project in policy.PROJECTS:
+        excluded = {"ghostcms", "czkawka", "windows11", "ollama"}
+        self.assertCountEqual(config["ignorePaths"], [f"services/{name}/**" for name in excluded])
+        for project in excluded:
+            with self.assertRaisesRegex(ValueError, "excluded"):
+                policy.change(f"services/{project}/compose.yml", "    image: " + REF + OLD,
+                              "    image: " + REF + NEW)
+        for project in policy.PROJECTS - excluded:
             self.assertEqual(policy.change(f"services/{project}/compose.yml",
                                            "    image: " + REF + OLD, "    image: " + REF + NEW),
                              (REF + OLD, REF + NEW))
@@ -59,8 +64,8 @@ class VersionPolicy(unittest.TestCase):
         self.assertIn("-m scripts.updates.merge", renovate)
 
     def test_protected_images_are_pinned(self):
-        for project in ("immich", "vaultwarden"):
-            manifest = (ROOT / "services" / project / "compose.yml").read_text()
+        for path in (policy.IMMICH, policy.VPS_PATH):
+            manifest = (ROOT / path).read_text()
             images = re.findall(r"^ +image: (.+)$", manifest, re.MULTILINE)
             self.assertTrue(images)
             for image in images:
@@ -74,7 +79,7 @@ class VersionPolicy(unittest.TestCase):
                     after + " # ignore", after.replace("    ", "\t")]:
             with self.assertRaises(ValueError):
                 policy.change(PATH, before, bad)
-        for path in ("services/unknown/compose.yml", "services/ghostcms/config.env"):
+        for path in ("services/unknown/compose.yml", "services/glances/config.env"):
             with self.assertRaises(ValueError):
                 policy.change(path, before, after)
         with self.assertRaises(ValueError):

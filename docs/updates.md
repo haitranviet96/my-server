@@ -71,9 +71,9 @@ A successful merge can still leave the old version running.
 
 ### Home releases
 
-All [listed projects](../services/inventory.json) qualify for review,
-including manual projects. Stopped services and inactive hardware profiles
-stay off.
+Renovate skips Ghost CMS (including its MySQL image), Czkawka, Windows 11,
+Ollama and Open WebUI.
+Stopped services and inactive hardware profiles stay off.
 
 The [home job](../scripts/updates/deploy.py) checks the Compose project,
 configuration, health, media activity, and previous registry image.

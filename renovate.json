@@ -39,7 +39,12 @@
   "automerge": false,
   "platformAutomerge": false,
   "ignoreTests": false,
-  "ignorePaths": ["services/uptime-kuma/**", "services/vaultwarden/**"],
+  "ignorePaths": [
+    "services/czkawka/**",
+    "services/ghostcms/**",
+    "services/ollama/**",
+    "services/windows11/**"
+  ],
   "includePaths": [
     "services/**",
     "infra/vps/images/compose.yml",
