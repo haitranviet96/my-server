@@ -63,12 +63,14 @@ inspect_live() {
 
 inspect_live before || { echo "Check $service identity and mounts" >&2; exit 1; }
 image=$(jq -r .image "$work/live")
-local_id=$(docker image inspect --format '{{.Id}}' "$(jq -r .image "$work/expected")")
+pin=$(jq -r .image "$work/expected")
+local_id=$(docker image inspect --format '{{.Id}}' "$pin")
 [[ $image == "$local_id" ]] || { echo "Image drift for $service" >&2; exit 1; }
 docker network inspect multimedia >/dev/null
 check_http && check_paths before || { echo "$service preflight failed" >&2; exit 1; }
-hash=$("${compose[@]}" config --hash "$service")
-if [[ $hash == "$service $(jq -r .hash "$work/live")" ]]; then
+actual=$(jq -r .hash "$work/live")
+hash=$(bash scripts/deploy/config-hash.sh "$service" "$actual" "$pin" "${compose[@]}")
+if [[ $hash == "$service $actual" ]]; then
   echo "$service already matches"
 else
   check_idle || { echo "Media work active or activity unavailable. Retry when idle." >&2; exit 1; }

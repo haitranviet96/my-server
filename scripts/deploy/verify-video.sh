@@ -8,10 +8,11 @@ case "$service" in
   *) echo "Expected jellyfin or frigate" >&2; exit 1 ;;
 esac
 compose=(docker compose --env-file /dev/null -f "services/$service/compose.yml")
-expected=$("${compose[@]}" config --hash "$service")
 actual=$(docker inspect --type container --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$service")
-[[ $expected == "$service $actual" ]] || { echo "$service configuration drift. Review before restarting." >&2; exit 1; }
 image=$("${compose[@]}" config --images)
+expected=$(bash scripts/deploy/config-hash.sh "$service" "$actual" "$image" "${compose[@]}")
+[[ $expected == "$service $actual" ]] ||
+  { echo "$service configuration drift. Review before restarting." >&2; exit 1; }
 local_id=$(docker image inspect --format '{{.Id}}' "$image")
 running=$(docker inspect --type container --format '{{.State.Running}} {{.Image}}' "$service")
 [[ $running == "true $local_id" ]] || { echo "Review $service image and state" >&2; exit 1; }

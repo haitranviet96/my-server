@@ -46,13 +46,15 @@ docker inspect --type container "$service" | jq -e --slurpfile expected "$work/e
   | {image: .Image, hash: .Config.Labels["com.docker.compose.config-hash"]}
 ' > "$work/live.json" || { echo "Check $service identity, mounts and running state" >&2; exit 1; }
 image=$(jq -r .image "$work/live.json")
-local_id=$(docker image inspect --format '{{.Id}}' "$(jq -r .image "$work/expected.json")")
+pin=$(jq -r .image "$work/expected.json")
+local_id=$(docker image inspect --format '{{.Id}}' "$pin")
 [[ $image == "$local_id" ]] || { echo "Image drift for $service" >&2; exit 1; }
 docker network inspect "$(jq -r .project "$work/expected.json")" >/dev/null
 docker exec caddy curl -fs --max-time 5 -o /dev/null "http://$service:$port/" ||
   { echo "$service failed the pre-deployment HTTP check" >&2; exit 1; }
-hash=$("${compose[@]}" config --hash "$service")
-if [[ ${#recreate[@]} == 0 && $hash == "$service $(jq -r .hash "$work/live.json")" ]]; then
+actual=$(jq -r .hash "$work/live.json")
+hash=$(bash scripts/deploy/config-hash.sh "$service" "$actual" "$pin" "${compose[@]}")
+if [[ ${#recreate[@]} == 0 && $hash == "$service $actual" ]]; then
   echo "$service already matches"
 else
   echo "Updating $service with the existing image"

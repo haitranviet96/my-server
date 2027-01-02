@@ -1,9 +1,12 @@
 """Select home workloads from a Git diff, using a fixed allowlist."""
 import argparse
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
+
+from scripts.updates import policy
 
 
 def inventory(root):
@@ -74,6 +77,38 @@ def automatic(root, changes):
     return [name for name in allowed if name in selected]
 
 
+def image_plan(root, changes, before, head="HEAD"):
+    """Separate maintainer image pins from ordinary configuration changes."""
+    pins, manual = set(), set()
+    remaining = changes.copy()
+    home = inventory(root)
+    # New, deleted and renamed manifests still need the ordinary checks.
+    modified = subprocess.check_output(
+        ["git", "diff", "--no-renames", "--diff-filter=M", "--name-only", "-z",
+         before, head, "--", "services/"], cwd=root)
+    for path in changes.intersection(modified.decode().split("\0")):
+        parts = path.split("/")
+        if len(parts) != 3 or parts[1] not in home:
+            continue
+        _, name, filename = parts
+        if filename not in ("compose.yml", policy.EXTRA.get(name)):
+            continue
+        old, new = (subprocess.check_output(["git", "show", f"{rev}:{path}"], cwd=root).decode()
+                    for rev in (before, head))
+        try:
+            matches = policy.matching_initial_pins(old, new)
+        except policy.ReviewRequired:
+            continue
+        remaining.remove(path)
+        if matches:
+            pins.add(name)
+        else:
+            manual.add(name)
+    # A shared env edit or another file in the same project still selects it.
+    ordinary = set(select(root, remaining)[0])
+    return remaining, sorted(pins - manual - ordinary), sorted(manual - ordinary)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--before")
@@ -90,8 +125,20 @@ if __name__ == "__main__":
         diff = subprocess.check_output(
             ["git", "diff", "--no-renames", "--name-only", "-z", args.before, "HEAD", "--"]
         )
-        changed = set(diff.decode().split("\0"))
+        changed = set(diff.decode().split("\0")) - {""}
     if args.automatic:
+        changed, pins, manual = image_plan(Path.cwd(), changed, args.before)
+        print("pins=" + " ".join(pins))
+        print("manual=" + " ".join(manual))
+        if (pins or manual) and "GITHUB_STEP_SUMMARY" in os.environ:
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                if pins:
+                    print("Initial pins match recorded baselines. No restart for " +
+                          ", ".join(pins) + ".", file=summary)
+                if manual:
+                    print("\n**Manual image review required** for " + ", ".join(manual) +
+                          ". No rollout or live check ran for these projects. "
+                          "Check the active profile and running digest before applying.", file=summary)
         selected, rebuild = automatic(Path.cwd(), changed), False
         print("verify_host=" + str(host_changed(changed)).lower())
         print("gateway=" + " ".join(gateway_checks(Path.cwd(), changed)))

@@ -171,7 +171,8 @@ def deploy(root, path, old, new, secret):
     bindings = mounts(live)
     current_hash = labels["com.docker.compose.config-hash"]
     file.write_bytes(original)
-    old_hash = run(*compose, "config", "--hash", key)
+    old_hash = run("bash", "scripts/deploy/config-hash.sh", key, current_hash,
+                   "" if custom else old, *compose)
     file.write_bytes(proposed)
     require(old_hash == f"{key} {current_hash}", "live configuration drift, review overrides")
     if not custom:
