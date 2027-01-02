@@ -1,6 +1,6 @@
 services:
   intel:
-    image: ghcr.io/blakeblackshear/frigate:stable
+    image: ghcr.io/blakeblackshear/frigate:stable@sha256:8fb6d291e58e6ace8bf597a88090b54a4227f01f52573f3c7aec421e3de9821b
     devices:
       - /dev/dri:/dev/dri # Intel QuickSync / VAAPI
     cap_add:
@@ -27,12 +27,12 @@ services:
       - ORT_TENSORRT_ENGINE_CACHE_ENABLE=0
 
   openvino:
-    image: ghcr.io/blakeblackshear/frigate:stable
+    image: ghcr.io/blakeblackshear/frigate:stable@sha256:8fb6d291e58e6ace8bf597a88090b54a4227f01f52573f3c7aec421e3de9821b
     devices:
       - /dev/dri/renderD128:/dev/dri/renderD128
 
   nvidia:
-    image: ghcr.io/blakeblackshear/frigate:stable-tensorrt
+    image: ghcr.io/blakeblackshear/frigate:stable-tensorrt@sha256:dde27a9ade0b31466e1b9f35b6f41af5b46dde9dd5f36e3fedf87c9a10965974
     deploy:
       resources:
         reservations:
