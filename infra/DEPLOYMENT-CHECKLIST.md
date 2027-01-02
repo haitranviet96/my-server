@@ -12,6 +12,10 @@ running versions separately until manual rollout or activation.
 Changes to the [Vaultwarden environment](vps/README.md#update-vaultwarden-settings)
 require a separate operator playbook run. Verify sync after applying them.
 
+For [public Caddy changes](vps/README.md#public-caddy), check both address
+families, the container's TCP settings and the release helper checksum.
+Recreating the proxy briefly interrupts all public routes.
+
 ## Run one home service from main
 
 Open **Actions → Manual home deployment → Run workflow** on `main`.

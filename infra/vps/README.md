@@ -64,6 +64,30 @@ preserve the old file outside the data directory before applying.
 
 Never print the rendered Compose environment or place plaintext in Git.
 
+## Public Caddy
+
+The VPS loads `tcp_bbr` at boot. Only Caddy selects BBR in its network
+namespace. Serve HTTP/1.1 and HTTP/2 over TCP on both address families.
+HTTP/3 uses UDP and bypasses TCP congestion control.
+
+1. Run `bash infra/vps/check.sh`. On an existing host, prepare the module
+   with `ansible-playbook -i infra/vps/inventory.yml infra/vps/playbook.yml --tags caddy_bbr`.
+   Fresh provisioning includes this step.
+2. Save the current stack, Caddyfile, IPv6 override if present and
+   [release helper](#restricted-release-access) together before replacing
+   them. Keep the assigned address in the rendered override. Update the
+   helper checksum for any base Compose edit and install it separately.
+3. In `/srv/my-server`, run `docker compose config --quiet` and validate
+   the Caddyfile with `docker compose exec -T caddy caddy validate --config /etc/caddy/Caddyfile`.
+   Run `docker compose up -d --no-deps --pull never caddy` for binding or
+   sysctl changes. This briefly interrupts public connections.
+4. Confirm `docker compose exec -T caddy cat /proc/sys/net/ipv4/tcp_congestion_control`
+   prints `bbr`. Check `docker compose port --protocol udp caddy 443` has
+   no mapping. Verify HTTPS with HTTP/2 and HTTP/1.1 over each published
+   address, [check routes](#check-routes) and [check both apps](#check-both-apps).
+   If verification fails, restore the saved files together and recreate
+   only Caddy with `--force-recreate` added to the command above.
+
 ## Check routes
 
 If the vault and status page work but home apps fail, check the link from
@@ -180,7 +204,7 @@ console access available and verify Anbox and LXD connectivity afterward.
 1. Verify SSH and Tailscale access. Record Anbox dashboard and instance
    connectivity. Resolve pending reboots before provisioning.
 2. Review the cloud firewall and Docker forwarding rules. Reserve public
-   TCP `80` and `443` and UDP `443` for Caddy on `enp0s6`. Keep Kuma TCP
+   TCP `80` and `443` for Caddy on `enp0s6`. Keep Kuma TCP
    `3001` private. Preserve the Anbox management listeners and LXD bridge.
 3. Confirm IDs `19001` and `19002` and subnet `172.30.251.0/24` are free
    for the stack. [Host checks](host_check.py) reject conflicting bindings.

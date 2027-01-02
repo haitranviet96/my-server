@@ -84,6 +84,22 @@
                 sys.exit(0 if json.load(stream).get("ip-forward-no-drop") is True else 1)
       changed_when: false
 
+    - name: Make TCP BBR available to the public proxy
+      tags: [caddy_bbr]
+      block:
+        - name: Load the kernel module without changing the host congestion control
+          ansible.builtin.command:
+            argv: [modprobe, tcp_bbr]
+            creates: /sys/module/tcp_bbr
+
+        - name: Load BBR before Docker starts on subsequent boots
+          ansible.builtin.copy:
+            dest: /etc/modules-load.d/my-server-caddy.conf
+            content: "tcp_bbr\n"
+            owner: root
+            group: root
+            mode: "0644"
+
     - name: Detect an existing Docker Compose plugin
       ansible.builtin.command: docker compose version
       register: compose_version

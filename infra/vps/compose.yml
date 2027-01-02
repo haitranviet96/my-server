@@ -4,12 +4,13 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
     environment:
       HOME_TAILNET_IP: ${HOME_TAILNET_IP:?Set the home Tailscale IPv4 address}
     ports:
       - "${VPS_INGRESS_IP:?Set enp0s6 IPv4}:80:80"
       - "${VPS_INGRESS_IP:?Set enp0s6 IPv4}:443:443"
-      - "${VPS_INGRESS_IP:?Set enp0s6 IPv4}:443:443/udp"
     volumes:
       - ./caddy:/etc/caddy:ro
       - caddy_data:/data

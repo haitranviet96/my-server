@@ -27,13 +27,14 @@ addr = "192.0.2.10"
 tail = "100.64.0.2"
 actual = sorted((name, port["host_ip"], int(port["published"]), port["target"], port["protocol"])
                 for name, service in services.items() for port in service.get("ports", []))
+require(services["caddy"].get("sysctls", {}).get("net.ipv4.tcp_congestion_control") == "bbr",
+        "VPS Caddy requires TCP BBR")
 extra = []
 if "--dual-stack" in sys.argv:
-    extra = [("caddy", "2001:db8::20", port, port, proto)
-             for port, proto in [(80, "tcp"), (443, "tcp"), (443, "udp")]]
+    extra = [("caddy", "2001:db8::20", port, port, "tcp") for port in (80, 443)]
 require(actual == sorted(extra + [
     ("caddy", addr, 80, 80, "tcp"), ("caddy", addr, 443, 443, "tcp"),
-    ("caddy", addr, 443, 443, "udp"), ("uptime-kuma", tail, 3001, 3001, "tcp"),
+    ("uptime-kuma", tail, 3001, 3001, "tcp"),
 ]), "Unexpected exposure")
 require(services["vaultwarden"]["user"] == "19001:19001" and
         services["uptime-kuma"]["user"] == "19002:19002", "Wrong application identities")
@@ -53,7 +54,7 @@ check_ports(addr, [f"tcp LISTEN 0 100 {tail}:443 0.0.0.0:*"], set())
 check_ports(addr, [f"tcp LISTEN 0 100 {addr}:443 0.0.0.0:*"], {("tcp", "443")})
 for host in ("0.0.0.0", "[::]", "*", addr):
     rejected(check_ports, addr, [f"tcp LISTEN 0 100 {host}:443 *:*"], set())
-    rejected(check_ports, addr, [f"udp UNCONN 0 100 {host}:443 *:*"], set())
+    check_ports(addr, [f"udp UNCONN 0 100 {host}:443 *:*"], set())
 print("VPS bindings, identities and conflict checks passed")
 
 v6 = [{"ifname": "enp0s6", "addr_info": [

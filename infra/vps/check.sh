@@ -18,6 +18,12 @@ if env -u VPS_INGRESS_IP docker compose --env-file /dev/null -f compose.yml conf
   exit 1
 fi
 caddy validate --config caddy/Caddyfile --adapter caddyfile
+caddy adapt --config caddy/Caddyfile --adapter caddyfile | python3 -c '
+import json, sys
+servers = json.load(sys.stdin)["apps"]["http"]["servers"]
+if not servers or any(set(s.get("protocols", [])) != {"h1", "h2"} for s in servers.values()):
+    sys.exit("VPS Caddy must use HTTP/1.1 and HTTP/2 over TCP")
+'
 python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("preflight.py").read_text())'
 bash -n backup/backup.sh
 bash -n backup/probe.sh

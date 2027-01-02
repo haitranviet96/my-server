@@ -48,7 +48,7 @@ def check_ports(addr, lines, existing):
     for line in lines:
         proto, _, _, _, local, *_ = line.split()
         host, port = local.rsplit(":", 1)
-        if (proto, port) not in {("tcp", "80"), ("tcp", "443"), ("udp", "443")}:
+        if (proto, port) not in {("tcp", "80"), ("tcp", "443")}:
             continue
         host = host.strip("[]")
         require(host not in ("*", "::", "0.0.0.0"), "Wildcard listener conflicts with Caddy")

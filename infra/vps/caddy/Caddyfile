@@ -1,3 +1,9 @@
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
 vault.haivita.top {
 	@admin path /admin /admin/*
 	respond @admin 404

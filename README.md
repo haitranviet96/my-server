@@ -33,6 +33,10 @@ I use the same Jellyfin address everywhere, `jellyfin.haivita.top`.
 - **Away from home**, [Caddy on the VPS](infra/vps/caddy/Caddyfile) handles
   HTTPS and forwards the request over Tailscale.
 
+Public Caddy serves HTTP/2 and HTTP/1.1 over TCP with BBR. On my connection,
+large downloads were faster with this setup than with HTTP/3. Only the
+Caddy container changes its TCP congestion control.
+
 ```mermaid
 flowchart TD
     Internet["Internet"] -->|HTTPS| Edge

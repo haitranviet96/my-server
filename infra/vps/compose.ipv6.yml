@@ -4,4 +4,3 @@ services:
     ports:
       - "[${VPS_INGRESS_IPV6:?Set the assigned enp0s6 IPv6}]:80:80"
       - "[${VPS_INGRESS_IPV6:?Set the assigned enp0s6 IPv6}]:443:443"
-      - "[${VPS_INGRESS_IPV6:?Set the assigned enp0s6 IPv6}]:443:443/udp"

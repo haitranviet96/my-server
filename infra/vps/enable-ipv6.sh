@@ -31,7 +31,7 @@ ip4=$(ip -j -4 addr show dev enp0s6 scope global | jq -er '.[0].addr_info[0].loc
 check_ports() {
   docker compose config --format json | jq -e --arg a "$addr" --arg b "$ip4" '
     [.services.caddy.ports[]|[.host_ip,.published,.protocol]]|sort ==
-    ([$a,$b] | map(. as $ip | [[$ip,"80","tcp"],[$ip,"443","tcp"],[$ip,"443","udp"]])|add|sort)' >/dev/null
+    ([$a,$b] | map(. as $ip | [[$ip,"80","tcp"],[$ip,"443","tcp"]])|add|sort)' >/dev/null
 }
 rollback() {
   trap - EXIT

@@ -13,7 +13,7 @@ from pathlib import Path
 
 STACK = Path("/srv/my-server")
 # Require review of stack changes before using this command with a different Compose file.
-COMPOSE_SHA = "509490a6e791ded71ebf13b52f815abee64c25741da6acc597803fa0e4e8c3bd"
+COMPOSE_SHA = "15e695038f5d4f2df4689a322c418e966765c72d2ab382039e7706bb65763f97"
 APPS = {
     "vaultwarden/server": ("vaultwarden", "VAULTWARDEN_VERSION", "/data"),
     "louislam/uptime-kuma": ("uptime-kuma", "KUMA_VERSION", "/app/data"),
