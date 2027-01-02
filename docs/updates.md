@@ -8,6 +8,9 @@ at 06:17 Bangkok time. It can have 15 PRs open
 at once. Initial digest pins have lower priority than release updates and
 use separate branches. Both count toward the same limit. The private
 GitHub App processes eligible PRs sequentially with no merge count limit.
+It squash-merges each approved update and deletes its Renovate branch
+only if the branch still points to the reviewed commit. Enable squash
+merging in the repository settings. Check cleanup warnings in the run summary.
 Renovate rebases on conflicts. The merge script reuses a passing check
 when only the root README, docs or a separate service changed on main.
 Changes to the same service or shared inputs trigger a branch update

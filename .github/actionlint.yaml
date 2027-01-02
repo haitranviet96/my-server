@@ -10,3 +10,6 @@ paths:
     # tests/test_plan.py checks the queue policy while this exception is needed.
     ignore:
       - '^unexpected key "queue" for "concurrency" section[.] expected one of "cancel-in-progress", "group"$'
+  .github/workflows/manual.yml:
+    ignore:
+      - '^unexpected key "queue" for "concurrency" section[.] expected one of "cancel-in-progress", "group"$'

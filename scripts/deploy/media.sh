@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")/../.."
 service=${1:-}
-[[ $# == 1 || ( $# == 2 && $2 == --preview ) ]] || exit 1
+[[ $# == 1 || ( $# == 2 && ( $2 == --preview || $2 == --deploy ) ) ]] || exit 1
 case "$service" in
   prowlarr) port=9696 ;;
   qbittorrent) port=8080 ;;
@@ -64,13 +64,16 @@ inspect_live() {
 inspect_live before || { echo "Check $service identity and mounts" >&2; exit 1; }
 image=$(jq -r .image "$work/live")
 pin=$(jq -r .image "$work/expected")
+if [[ ${2:-} == --deploy && $pin =~ @sha256:[a-f0-9]{64}$ ]]; then
+  docker pull "$pin"
+fi
 local_id=$(docker image inspect --format '{{.Id}}' "$pin")
-[[ $image == "$local_id" ]] || { echo "Image drift for $service" >&2; exit 1; }
+[[ $image == "$local_id" || ( ${2:-} == --deploy && $pin =~ @sha256:[a-f0-9]{64}$ ) ]] || { echo "Image drift for $service" >&2; exit 1; }
 docker network inspect multimedia >/dev/null
 check_http && check_paths before || { echo "$service preflight failed" >&2; exit 1; }
 actual=$(jq -r .hash "$work/live")
 hash=$(bash scripts/deploy/config-hash.sh "$service" "$actual" "$pin" "${compose[@]}")
-if [[ $hash == "$service $actual" ]]; then
+if [[ $hash == "$service $actual" && "$local_id" == "$image" ]]; then
   echo "$service already matches"
 else
   check_idle || { echo "Media work active or activity unavailable. Retry when idle." >&2; exit 1; }
@@ -78,11 +81,14 @@ else
     "${compose[@]}" --dry-run up -d --no-deps --pull never --no-build --wait --wait-timeout 180 "$service"
     exit 0
   fi
-  echo "Updating $service with the existing image"
+  if [[ $image != "$local_id" ]]; then
+    docker image tag "$image" "my-server-rollback/$service:previous"
+  fi
+  echo "Updating $service with the checked image"
   "${compose[@]}" up -d --no-deps --pull never --no-build --wait --wait-timeout 180 "$service"
 fi
 inspect_live after
-[[ $(jq -r .image "$work/live") == "$image" ]]
+[[ $(jq -r .image "$work/live") == "$local_id" ]]
 check_paths after || { echo "$service storage verification failed" >&2; exit 1; }
 for _ in {1..20}; do
   if check_http; then

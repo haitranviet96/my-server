@@ -119,8 +119,9 @@ checks both SQLite databases before pruning older copies.
   multiple validated changes in a daily scan. Verified patch and minor
   upgrades can deploy. Matching initial pins need no restart. When I merge
   an image change myself, the plan flags it for manual review so a digest
-  change alone cannot trigger an upgrade. I apply paired Immich upgrades
-  and activate NixOS generations manually after merge.
+  change alone cannot trigger an upgrade. I use the [manual workflow](.github/workflows/manual.yml)
+  to verify or deploy one home service from `main`, including paired Immich
+  upgrades. NixOS activation stays manual on the host.
 
 <details>
 <summary>See which home services deploy on a configuration change</summary>

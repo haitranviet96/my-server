@@ -1,0 +1,75 @@
+name: Manual home deployment
+run-name: ${{ inputs.action }} ${{ inputs.service }} on ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Home service (Caddy, Frigate, Netdata and Portainer are verify-only)
+        required: true
+        type: choice
+        options:
+          - bazarr
+          - caddy
+          - filebrowser
+          - flaresolverr
+          - frigate
+          - glances
+          - immich
+          - jellyfin
+          - netdata
+          - portainer
+          - prowlarr
+          - qbittorrent
+          - radarr
+          - scrutiny
+          - seerr
+          - sonarr
+          - speedtest-tracker
+      action:
+        description: Deploy may restart containers. Check backups and schedule downtime first.
+        required: true
+        type: choice
+        default: verify
+        options:
+          - verify
+          - deploy
+      include_valkey:
+        description: Include Valkey in Immich deploy only. Drain queued jobs first.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-home
+  queue: max
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/validate.yml
+
+  manual:
+    needs: validate
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Reject stale dispatches and reruns
+        run: |
+          if [[ $(git rev-parse HEAD) != "$GITHUB_SHA" ]]; then
+            echo "::error::main moved. Start a new run to validate the latest revision."
+            exit 1
+          fi
+      - name: Run selected action
+        env:
+          SERVICE: ${{ inputs.service }}
+          INCLUDE_VALKEY: ${{ inputs.include_valkey }}
+          ACTION: ${{ inputs.action }}
+          SOPS_AGE_KEY: ${{ inputs.action == 'deploy' && (inputs.service == 'immich' || inputs.service == 'speedtest-tracker') && secrets.SOPS_AGE_KEY || '' }}
+        run: /run/current-system/sw/bin/python3 -B -m scripts.deploy.manual "$ACTION" "$SERVICE"

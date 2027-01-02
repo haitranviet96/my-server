@@ -12,6 +12,29 @@ running versions separately until manual rollout or activation.
 Changes to the [Vaultwarden environment](vps/README.md#update-vaultwarden-settings)
 require a separate operator playbook run. Verify sync after applying them.
 
+## Run one home service from main
+
+Open **Actions → Manual home deployment → Run workflow** on `main`.
+Select a service and start with **verify**. The run shares the home deployment
+queue. If main advances during validation, start a fresh run.
+
+- **Verify** checks the running image and readiness without pulling or restarting.
+  Mutable tags use the local image. Speedtest Tracker skips secret comparison.
+  File Browser checks the mounted configuration. Caddy and Seerr share gateway checks.
+- **Deploy** applies the selected service and verifies it. Caddy, Frigate,
+  Netdata and Portainer only support verification. Monitoring services and
+  unpinned media services keep their existing images. Update the persistent
+  File Browser checkout first.
+- Confirm backups and allow downtime before deploying. Wait for idle media
+  jobs and end active streams. Immich deploys server and machine learning
+  together using encrypted settings from Git. PostgreSQL must already match.
+  If Valkey differs, drain the queues and select **include_valkey** to apply
+  its pin in the same run. A restart can discard pending work.
+  Host-only environment overrides are excluded.
+- If deployment fails, inspect the running containers before retrying.
+  A partial rollout is possible. Follow [recovery](../docs/updates.md#recovery)
+  and check migration compatibility before restoring any previous image.
+
 ## Preview an ordinary push
 
 Run from the repository root. The planner compares **committed changes**

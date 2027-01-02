@@ -152,7 +152,7 @@ def merge_checked(pr, base):
                 and {"context": "validate", "integration_id": 15368}
                 in r["parameters"]["required_status_checks"] for r in rules), "validation rule missing")
     require(api("branches/main")["commit"]["sha"] == base, "main advanced")
-    result = api(f"pulls/{n}/merge", "-X", "PUT", "-f", "merge_method=merge",
+    result = api(f"pulls/{n}/merge", "-X", "PUT", "-f", "merge_method=squash",
                  "-f", "sha=" + pr["head"]["sha"])
     require(result["merged"], "GitHub declined merge")
     return result
@@ -185,6 +185,14 @@ def scan(decisions):
             "immich": "Merged matching Immich upgrades. Rollout remains manual.",
         }.get(target, f"Merged verified {target} patch or minor upgrade.")
         print(f"Merged PR #{n}")
+        # A lease prevents deleting a new update pushed under the same name.
+        ref = "refs/heads/" + pr["head"]["ref"]
+        try:
+            git("-c", "credential.helper=!gh auth git-credential", "push",
+                f"--force-with-lease={ref}:{pr['head']['sha']}", "origin", ":" + ref)
+        except subprocess.CalledProcessError:
+            decisions[n] += " Check branch cleanup. The branch may have changed or already been deleted."
+            print(f"::warning::Could not delete the merged branch for PR #{n}")
         # Compare remaining PRs with the new main without changing the trusted checkout.
         base = result["sha"]
         require(fetch("refs/heads/main") == base, "main advanced outside this scan")

@@ -62,8 +62,9 @@ class ReleaseFlow(unittest.TestCase):
         if path == "branches/main":
             return {"commit": {"sha": self.git("rev-parse", "main")}}
         self.assertEqual(path, "pulls/1/merge")
-        self.assertEqual(args, ("-X", "PUT", "-f", "merge_method=merge", "-f", "sha=" + self.head))
-        self.git("merge", "--no-ff", "-qm", "merge", self.head)
+        self.assertEqual(args, ("-X", "PUT", "-f", "merge_method=squash", "-f", "sha=" + self.head))
+        self.git("merge", "--squash", self.head)
+        self.git("commit", "-qm", "squashed release")
         self.merges.append(self.head)
         return {"merged": True, "sha": self.git("rev-parse", "main")}
 
@@ -114,6 +115,7 @@ class ReleaseFlow(unittest.TestCase):
     def test_two_unrelated_merges_reuse_validated_heads(self):
         self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
         first = self.pr
+        first["head"]["ref"] = "renovate/first"
         self.git("branch", "-m", "renovate/test", "renovate/first")
         self.git("switch", "-qc", "renovate/second")
         pin = policy.vps_pins(self.pins)["vaultwarden"]
@@ -146,6 +148,8 @@ class ReleaseFlow(unittest.TestCase):
         self.assertEqual(stale, second["head"]["sha"])
         self.assertEqual(checks, [first["head"]["sha"], second["head"]["sha"]])
         self.assertEqual(self.merges, checks)
+        self.assertEqual(self.git("branch", "--list", "renovate/*"), "")
+        self.assertEqual(self.git("rev-parse", "HEAD~2"), self.base)
 
     def test_related_changes_refresh_before_validation(self):
         self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
@@ -180,6 +184,14 @@ class ReleaseFlow(unittest.TestCase):
         for path in ("services/docker.env", "scripts/updates/policy.py", ".github/workflows/validate.yml",
                      policy.LOCK, "services/glances/config.yml"):
             self.assertTrue(merge.related(IMAGE, path))
+
+    def test_cleanup_preserves_reused_branch(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        # Simulate a different branch tip at cleanup time.
+        self.git("update-ref", "refs/heads/renovate/test", self.base)
+        self.assertEqual(self.scan(), IMAGE)
+        self.assertEqual(self.git("rev-parse", "renovate/test"), self.base)
+        self.assertIn("Check branch cleanup", Path("test-summary").read_text())
 
     def test_home_patch_and_major(self):
         self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
