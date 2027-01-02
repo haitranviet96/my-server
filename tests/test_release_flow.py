@@ -48,7 +48,7 @@ class ReleaseFlow(unittest.TestCase):
             return {"check_runs": [{"name": "validate", "app": {"id": 15368}, "conclusion": "success"}]}
         if path == "rules/branches/main":
             return [{"type": "required_status_checks", "parameters": {
-                "strict_required_status_checks_policy": True, "required_status_checks": [CHECK]}}]
+                "strict_required_status_checks_policy": False, "required_status_checks": [CHECK]}}]
         if path == "branches/main":
             return {"commit": {"sha": self.git("rev-parse", "main")}}
         self.assertEqual(path, "pulls/1/merge")
@@ -101,7 +101,7 @@ class ReleaseFlow(unittest.TestCase):
             subprocess.run([sys.executable, policy.__file__], check=True)
             self.assertEqual(Path("output").read_text(), "target=pin\n")
 
-    def test_two_merges_refresh_second_branch_and_validate_new_head(self):
+    def test_two_unrelated_merges_reuse_validated_heads(self):
         self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
         first = self.pr
         self.git("branch", "-m", "renovate/test", "renovate/first")
@@ -121,16 +121,10 @@ class ReleaseFlow(unittest.TestCase):
             if path == "pulls/2":
                 second["base"] = dict(first["base"], sha=self.git("rev-parse", "main"))
                 return second
-            if path == "pulls/2/update-branch":
-                self.assertEqual(args[-1], "expected_head_sha=" + stale)
-                self.git("switch", "-q", "renovate/second")
-                self.git("merge", "-qm", "refresh", "main")
-                self.head = second["head"]["sha"] = self.git("rev-parse", "HEAD")
-                self.git("update-ref", "refs/pull/2/head", self.head)
-                self.git("switch", "-q", "main")
-                return {}
+            self.assertNotEqual(path, "pulls/2/update-branch")
             if path.startswith("commits/"):
-                checks.append(path.split("/")[1])
+                self.head = path.split("/")[1]
+                checks.append(self.head)
             return self.api(path.replace("pulls/2/merge", "pulls/1/merge"), *args)
 
         with patch.dict(os.environ, GITHUB_SHA=self.base, GITHUB_REPOSITORY=REPO,
@@ -138,9 +132,43 @@ class ReleaseFlow(unittest.TestCase):
                 patch.object(merge.time, "sleep"), \
                 patch.object(policy, "release", side_effect=[(1, 2, 3), (1, 2, 4)] * 2):
             merge.main()
-        self.assertNotEqual(stale, second["head"]["sha"])
+        self.assertEqual(stale, second["head"]["sha"])
         self.assertEqual(checks, [first["head"]["sha"], second["head"]["sha"]])
         self.assertEqual(self.merges, checks)
+
+    def test_related_changes_refresh_before_validation(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        stale = self.head
+        Path("services/glances/config.yml").write_text("changed")
+        self.git("add", ".")
+        self.git("commit", "-qm", "related config")
+        self.base = self.pr["base"]["sha"] = self.git("rev-parse", "HEAD")
+
+        def api(path, *args):
+            if path == "pulls/1/update-branch":
+                self.assertEqual(args[-1], "expected_head_sha=" + stale)
+                self.git("switch", "-q", "renovate/test")
+                self.git("merge", "-qm", "refresh", "main")
+                self.head = self.pr["head"]["sha"] = self.git("rev-parse", "HEAD")
+                self.git("update-ref", "refs/pull/1/head", self.head)
+                self.git("switch", "-q", "main")
+                return {}
+            self.assertNotEqual(path, f"commits/{stale}/check-runs")
+            return self.api(path, *args)
+
+        with patch.dict(os.environ, GITHUB_SHA=self.base, GITHUB_REPOSITORY=REPO), \
+                patch.object(merge, "api", side_effect=api), patch.object(merge.time, "sleep"), \
+                patch.object(policy, "release", side_effect=[(1, 2, 3), (1, 2, 4)]):
+            merge.main()
+        self.assertNotEqual(stale, self.head)
+        self.assertEqual(self.merges, [self.head])
+
+    def test_shared_inputs(self):
+        for path in ("README.md", "docs/updates.md", "services/sonarr/compose.yml"):
+            self.assertFalse(merge.related(IMAGE, path))
+        for path in ("services/docker.env", "scripts/updates/policy.py", ".github/workflows/validate.yml",
+                     policy.LOCK, "services/glances/config.yml"):
+            self.assertTrue(merge.related(IMAGE, path))
 
     def test_home_patch_and_major(self):
         self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))

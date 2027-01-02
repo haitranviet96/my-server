@@ -8,7 +8,10 @@ at 06:17 Bangkok time. It can have 15 PRs open
 at once. Initial digest pins have lower priority than release updates and
 use separate branches. Both count toward the same limit. The private
 GitHub App processes eligible PRs sequentially with no merge count limit.
-After each merge it updates stale branches and waits for fresh validation.
+Renovate rebases on conflicts. The merge script reuses a passing check
+when only the root README, docs or a separate service changed on main.
+Changes to the same service or shared inputs trigger a branch update
+and fresh validation. Lock PRs refresh after any change outside those docs.
 The run summary lists decisions for each candidate.
 
 ## Decide who reviews a PR
@@ -33,7 +36,7 @@ compares both images on `linux/amd64` for home or `linux/arm64` for the VPS.
   trusted `main` polls every 20 seconds for up to five minutes per PR
   or 30 minutes for a flake lock build. Later scans
   reconsider pending PRs. Renovate's own auto-merge is off.
-- **Branch changed.** The private app's PR must be clean and up to date.
+- **Branch changed.** The private app's PR must be free of conflicts.
   GitHub Actions must pass `validate` on the exact commit being merged.
 - **Image unknown.** Except for the Immich pair, each PR must pin one image in one supported file.
   For a first pin, check the [recorded baseline](../scripts/updates/baselines.json)
@@ -134,7 +137,8 @@ doesn't install the app.
 <summary>Configure permissions, preview a scan, and enable the schedule</summary>
 
 1. Require PRs and the GitHub Actions `validate` check on `main`.
-   Require up-to-date branches. Give the app no bypass.
+   Leave “Require branches to be up to date before merging” off. This applies
+   to all PRs. The app checks related changes itself and has no bypass.
 2. [Register a private GitHub App](https://github.com/settings/apps/new)
    under the repository owner. Use a unique name and the repository URL.
    Limit installation to this account, disable webhooks, and leave callbacks

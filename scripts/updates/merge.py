@@ -36,6 +36,27 @@ def fetch(ref):
     return git("rev-parse", "FETCH_HEAD")
 
 
+def related(path, changed):
+    if changed == "README.md" or changed.startswith("docs/"):
+        return False
+    if path == LOCK:
+        return True
+    if changed.startswith("services/") and changed.count("/") >= 2:
+        return path.startswith("services/") and path.split("/")[1] == changed.split("/")[1]
+    if changed == VPS_PATH and path.startswith("services/"):
+        return False
+    return True
+
+
+def review_path(base, head):
+    ancestor = git("merge-base", base, head)
+    paths = git("diff", "--no-renames", "--name-only", ancestor, head).splitlines()
+    require(len(paths) == 1, "multiple files")
+    path = paths[0]
+    changes = git("diff", "--no-renames", "--name-only", ancestor, base).splitlines()
+    return path, any(related(path, name) for name in changes)
+
+
 def ready_pr(number, base, repo):
     deadline = time.monotonic() + 300
     updating = None
@@ -49,10 +70,10 @@ def ready_pr(number, base, repo):
             # Only inspect Git objects. Never check out a PR or run its scripts.
             require(fetch(f"refs/pull/{number}/head") == head, "PR changed")
             fetched = head
-            ancestor = git("merge-base", base, head)
-            if git("diff", "--name-only", ancestor, head) == LOCK:
+            path, refresh = review_path(base, head)
+            if path == LOCK:
                 deadline = time.monotonic() + 1800
-            if ancestor != base:
+            if refresh:
                 require(not updating, "still behind main after branch update")
                 api(f"pulls/{number}/update-branch", "-X", "PUT", "-f", "expected_head_sha=" + head)
                 updating = head
@@ -66,9 +87,8 @@ def ready_pr(number, base, repo):
 
 def review(pr, base):
     head = pr["head"]["sha"]
-    paths = git("diff", "--no-renames", "--name-only", base, head).splitlines()
-    require(len(paths) == 1, "multiple files")
-    path = paths[0]
+    path, refresh = review_path(base, head)
+    require(not refresh, "related changes on main require fresh validation")
     require(all(git("ls-tree", rev, "--", path).startswith("100644 blob ") for rev in (base, head)),
             "new file or mode change")
     old, new = change(path, *(subprocess.check_output(["git", "show", f"{rev}:{path}"]).decode()
@@ -112,7 +132,6 @@ def scan(decisions):
         decisions[n] = "Verified but merge did not complete. Check the workflow log."
         rules = api("rules/branches/main")
         require(any(r["type"] == "required_status_checks"
-                    and r["parameters"]["strict_required_status_checks_policy"]
                     and {"context": "validate", "integration_id": 15368}
                     in r["parameters"]["required_status_checks"] for r in rules), "validation rule missing")
         require(api("branches/main")["commit"]["sha"] == base, "main advanced")
@@ -125,7 +144,7 @@ def scan(decisions):
             "immich": "Merged matching Immich upgrades. Rollout remains manual.",
         }.get(target, f"Merged verified {target} patch or minor upgrade.")
         print(f"Merged PR #{n}")
-        # A successful merge invalidates validation on the remaining branches.
+        # Compare remaining PRs with the new main without changing the trusted checkout.
         base = result["sha"]
         require(fetch("refs/heads/main") == base, "main advanced outside this scan")
 

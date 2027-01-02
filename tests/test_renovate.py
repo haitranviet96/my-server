@@ -22,6 +22,7 @@ def config(version):
 class VersionPolicy(unittest.TestCase):
     def test_project_policy(self):
         config = json.loads((ROOT / "renovate.json").read_text())
+        self.assertEqual(config["rebaseWhen"], "conflicted")
         self.assertIs(config["automerge"], False)
         self.assertIs(config["ignoreTests"], False)
         self.assertEqual(config["prConcurrentLimit"], 15)

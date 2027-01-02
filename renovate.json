@@ -46,7 +46,7 @@
     "infra/flake.nix",
     "infra/flake.lock"
   ],
-  "rebaseWhen": "behind-base-branch",
+  "rebaseWhen": "conflicted",
   "pinDigest": {
     "groupName": null,
     "branchTopic": "{{{depNameSanitized}}}-pin"
