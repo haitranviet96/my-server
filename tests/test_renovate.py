@@ -146,10 +146,10 @@ class VersionPolicy(unittest.TestCase):
     def test_app_identity_base_and_checks(self):
         pr = dict(state="open", draft=False, user={"id": merge.BOT}, base={"ref": "main", "sha": OLD},
                   head={"repo": {"full_name": "org/home"}, "ref": "renovate/test"})
-        self.assertTrue(merge.candidate(pr, OLD, "org/home"))
-        self.assertFalse(merge.candidate(pr, NEW, "org/home"))
-        self.assertFalse(merge.candidate(pr, OLD, "fork/home"))
-        self.assertFalse(merge.candidate(dict(pr, user={"id": 1}), OLD, "org/home"))
+        self.assertTrue(merge.candidate(pr, "org/home"))
+        self.assertFalse(merge.candidate(dict(pr, base={"ref": "other"}), "org/home"))
+        self.assertFalse(merge.candidate(pr, "fork/home"))
+        self.assertFalse(merge.candidate(dict(pr, user={"id": 1}), "org/home"))
         for app, status, ok in [(15368, "success", True), (1, "success", False), (15368, "failure", False)]:
             checks = [{"name": "validate", "app": {"id": app}, "conclusion": status}]
             with patch.object(merge, "api", return_value={"check_runs": checks}):
