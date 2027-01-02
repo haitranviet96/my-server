@@ -125,7 +125,11 @@ checks both SQLite databases before pruning older copies.
   an image change myself, the plan flags it for manual review so a digest
   change alone cannot trigger an upgrade. I use the [manual workflow](.github/workflows/manual.yml)
   to verify or deploy one home service from `main`, including paired Immich
-  upgrades. NixOS activation stays manual on the host.
+  upgrades. A [VPS workflow](.github/workflows/manual-vps.yml) uses the
+  restricted release key to update one app at a time. The
+  [NixOS workflow](.github/workflows/manual-nixos.yml) can prepare the next
+  boot. A local systemd service fetches `main` independently and checks the
+  build against hosted validation. I choose when to reboot.
 
 <details>
 <summary>See which home services deploy on a configuration change</summary>

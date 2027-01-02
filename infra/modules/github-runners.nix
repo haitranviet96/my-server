@@ -67,7 +67,10 @@
                 ];
 
                 serviceOverrides = {
-                  SupplementaryGroups = [ "docker" ];
+                  SupplementaryGroups = [
+                    "docker"
+                    "my-server-boot"
+                  ];
                   Restart = pkgs.lib.mkForce "always";
                   RestartSec = "10s";
 
@@ -86,13 +89,46 @@
     in
     generateRunners runnerCount;
 
+  # A local, single-request service keeps the runner unprivileged. It can
+  # only stage the independently fetched main revision for the next boot.
+  users.groups.my-server-boot = { };
+  systemd.sockets.my-server-boot = {
+    wantedBy = [ "sockets.target" ];
+    socketConfig = {
+      ListenStream = "/run/my-server-boot.sock";
+      SocketGroup = "my-server-boot";
+      SocketMode = "0660";
+      Accept = true;
+      MaxConnections = 1;
+    };
+  };
+
   # Register runners only after Docker has created the shared networks.
-  systemd.services = lib.mapAttrs' (
-    name: _:
-    lib.nameValuePair "github-runner-${name}" {
-      requires = [ "docker-networks.service" ];
-      after = [ "docker-networks.service" ];
-      partOf = [ "docker-networks.service" ];
-    }
-  ) config.services.github-runners;
+  systemd.services =
+    lib.mapAttrs' (
+      name: _:
+      lib.nameValuePair "github-runner-${name}" {
+        requires = [ "docker-networks.service" ];
+        after = [ "docker-networks.service" ];
+        partOf = [ "docker-networks.service" ];
+      }
+    ) config.services.github-runners
+    // {
+      "my-server-boot@" = {
+        path = [
+          pkgs.git
+          config.nix.package
+          config.system.build.nixos-rebuild
+        ];
+        environment.HOME = "/root";
+        serviceConfig = {
+          ExecStart = "${pkgs.bash}/bin/bash ${./stage-nixos.sh}";
+          StandardInput = "socket";
+          StandardOutput = "socket";
+          StandardError = "journal";
+          PrivateTmp = true;
+          RuntimeMaxSec = "80min";
+        };
+      };
+    };
 }

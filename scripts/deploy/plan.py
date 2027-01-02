@@ -45,7 +45,10 @@ def host_changed(changes):
     return any(
         (path.startswith("infra/") and not path.startswith("infra/vps/")
          and path.endswith((".nix", ".lock", ".conf", "secrets.yaml")))
-        or path in {"infra/modules/recover-gateway.sh", "scripts/backup/gdrive-sync.sh"}
+        or path in {
+            "infra/modules/recover-gateway.sh", "infra/modules/stage-nixos.sh",
+            "scripts/backup/gdrive-sync.sh",
+        }
         for path in changes
     )
 

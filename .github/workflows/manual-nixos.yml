@@ -1,0 +1,46 @@
+name: Manual NixOS deployment
+run-name: ${{ inputs.action }} myserver on ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Deploy sets the next boot generation. Reboot separately.
+        required: true
+        type: choice
+        default: verify
+        options:
+          - verify
+          - deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-home
+  queue: max
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/validate.yml
+
+  manual:
+    needs: validate
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Check the validated revision and run the selected action
+        env:
+          ACTION: ${{ inputs.action }}
+          EXPECTED_SYSTEM: ${{ needs.validate.outputs.toplevel }}
+        run: |
+          if [[ $(git rev-parse HEAD) != "$GITHUB_SHA" ]]; then
+            echo "::error::main moved. Start a new run."
+            exit 1
+          fi
+          /run/current-system/sw/bin/python3 -B -m scripts.deploy.nixos "$ACTION"

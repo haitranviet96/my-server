@@ -16,7 +16,7 @@ class HomePlan(unittest.TestCase):
     def test_host_inputs_only_verify(self):
         for path in ("infra/flake.nix", "infra/flake.lock", "infra/secrets.yaml",
                      "infra/modules/storage/btrbk.conf", "infra/modules/recover-gateway.sh",
-                     "scripts/backup/gdrive-sync.sh"):
+                     "infra/modules/stage-nixos.sh", "scripts/backup/gdrive-sync.sh"):
             with self.subTest(path=path):
                 self.assertTrue(host_changed({path}))
                 self.assertEqual(automatic(ROOT, {path}), [])
@@ -81,7 +81,8 @@ class WorkflowSafety(unittest.TestCase):
         self.assertCountEqual(paths, [
             *(f"services/{project}/**" for project in PROJECTS),
             "services/docker.env", "infra/**/*.nix", "infra/**/*.lock", "infra/**/*.conf",
-            "infra/**/secrets.yaml", "infra/modules/recover-gateway.sh", "!infra/vps/**", "infra/vps/images/compose.yml",
+            "infra/**/secrets.yaml", "infra/modules/recover-gateway.sh", "infra/modules/stage-nixos.sh",
+            "!infra/vps/**", "infra/vps/images/compose.yml",
             "infra/vps/home-gateway.Caddyfile", "scripts/backup/gdrive-sync.sh",
         ])
 

@@ -1,0 +1,82 @@
+name: Manual VPS deployment
+run-name: ${{ inputs.action }} ${{ inputs.service }} on ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: VPS application
+        required: true
+        type: choice
+        options:
+          - vaultwarden
+          - uptime-kuma
+      action:
+        description: Deploy upgrades one app from its previous pin and may interrupt service.
+        required: true
+        type: choice
+        default: verify
+        options:
+          - verify
+          - deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-home
+  queue: max
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/validate.yml
+
+  release:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      previous: ${{ steps.pins.outputs.previous }}
+    steps:
+      - name: Require enabled VPS updates for deployment
+        if: inputs.action == 'deploy' && vars.VPS_UPDATES_ENABLED != 'true'
+        run: |
+          echo "::error::VPS updates are disabled."
+          exit 1
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        if: inputs.action == 'deploy'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32
+        if: inputs.action == 'deploy'
+      - name: Verify the selected ARM64 release against its previous pin
+        if: inputs.action == 'deploy'
+        id: pins
+        env:
+          SERVICE: ${{ inputs.service }}
+        run: nix shell --inputs-from ./infra nixpkgs#skopeo --command python3 -B -m scripts.updates.vps --plan "$SERVICE"
+
+  manual:
+    needs: [validate, release]
+    runs-on: [self-hosted, home, nixos, docker]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+      - name: Reject stale dispatches and reruns
+        run: |
+          if [[ $(git rev-parse HEAD) != "$GITHUB_SHA" ]]; then
+            echo "::error::main moved. Start a new run."
+            exit 1
+          fi
+      - name: Run the restricted VPS command
+        env:
+          ACTION: ${{ inputs.action }}
+          SERVICE: ${{ inputs.service }}
+          PREVIOUS: ${{ needs.release.outputs.previous }}
+          VPS_UPDATE_KEY: ${{ secrets.VPS_UPDATE_KEY }}
+        run: /run/current-system/sw/bin/python3 -B -m scripts.updates.vps --manual "$ACTION" "$SERVICE"

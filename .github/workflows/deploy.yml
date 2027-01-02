@@ -37,6 +37,7 @@ on:
       - 'infra/**/*.conf'
       - 'infra/**/secrets.yaml'
       - 'infra/modules/recover-gateway.sh'
+      - 'infra/modules/stage-nixos.sh'
       - '!infra/vps/**'
       - 'infra/vps/images/compose.yml'
       - 'infra/vps/home-gateway.Caddyfile'

@@ -39,6 +39,46 @@ queue. If main advances during validation, start a fresh run.
   A partial rollout is possible. Follow [recovery](../docs/updates.md#recovery)
   and check migration compatibility before restoring any previous image.
 
+## Prepare a NixOS generation from main
+
+The first deployment needs the [local socket and runner group](modules/github-runners.nix).
+Once the reviewed change is on `main`, activate it locally during a maintenance
+window from a clean, current checkout with `sudo nixos-rebuild switch --flake ./infra#myserver`.
+This can restart services including the runner. Confirm
+`systemctl is-active my-server-boot.socket` before using **deploy**.
+
+1. Open **Actions → Manual NixOS deployment** on `main`. **Verify** compares
+   the default, active and booted paths with the hosted evaluation and checks
+   kernel modules. A pending generation can cause a mismatch.
+2. Confirm a known-good generation and console access. Choose **deploy** to
+   set the next boot. The [helper](modules/stage-nixos.sh) fetches public
+   `main` independently, checks the revision and build path, then runs
+   `nixos-rebuild boot`. The running generation stays active.
+3. Check the default profile in the run log. Reboot manually when ready and
+   run **verify** again. If the run fails or is cancelled, inspect
+   `journalctl -u 'my-server-boot@*.service'` and the default profile before
+   rebooting. If necessary select the previous generation in the boot menu
+   and restore the known-good configuration locally.
+
+## Run one VPS app from main
+
+Open **Actions → Manual VPS deployment** on `main`. Both host workflows
+share the home deployment queue. Start a fresh run if `main` moves.
+
+- Select **vaultwarden** or **uptime-kuma**. **Verify** checks the selected
+  app against its current Git pin, including readiness and backup status.
+  An unapplied pin will fail the image check. Use
+  [check_vps](vps/README.md#check-both-apps) to verify both apps.
+- Before **deploy**, confirm the [restricted key and helper](vps/README.md#check-both-apps)
+  are installed, `VPS_UPDATES_ENABLED=true` and a brief interruption is safe.
+  The workflow checks the latest pin change for the selected app against
+  both ARM64 manifests. The remote helper requires the previous pin to be
+  running and checks the backup before replacing that app. If already
+  current, use **verify**. Other version drift requires operator review.
+- Run **verify** again after deployment. For a failed rollout, inspect
+  the live state and follow [recovery](../docs/updates.md#recovery).
+  VPS configuration, Caddy and secrets remain operator tasks.
+
 ## Preview an ordinary push
 
 Run from the repository root. The planner compares **committed changes**

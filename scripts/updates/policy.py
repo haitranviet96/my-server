@@ -30,12 +30,17 @@ def require(ok, reason):
         raise ReviewRequired(reason)
 
 
+def validate_vps_pin(service, pin):
+    repo = VPS_IMAGES[service]
+    require(re.fullmatch(rf"{re.escape(repo)}:{STABLE}@{DIGEST}", pin), "unexpected VPS image pin")
+
+
 def vps_pins(text):
     pins = {}
     for service, repo in VPS_IMAGES.items():
         matches = re.findall(rf"^  {service}:\n    image: ({re.escape(repo)}:[^\s]+)$", text, re.M)
-        require(len(matches) == 1 and re.fullmatch(
-            rf"{re.escape(repo)}:{STABLE}@{DIGEST}", matches[0]), "unexpected VPS image pin")
+        require(len(matches) == 1, "unexpected VPS image pin")
+        validate_vps_pin(service, matches[0])
         pins[service] = matches[0]
     return pins
 
