@@ -9,7 +9,7 @@ services:
       LIBVA_DRIVER_NAME: iHD
 
   amd:
-    image: ghcr.io/garymathews/frigate:latest-rocm-7.2.3
+    image: ghcr.io/garymathews/frigate:latest-rocm-7.2.3@sha256:bb52c22493f33a311301a3e3df03507286a8059289d8e390d86cd33725f1cc35
     devices:
       - /dev/dri/renderD128:/dev/dri/renderD128 # Required for hardware rendering & transcoding (VA-API)
       - /dev/kfd:/dev/kfd # Required for ROCm compute (e.g., machine learning, Ollama)
