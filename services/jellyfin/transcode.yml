@@ -24,7 +24,7 @@ services:
               capabilities: [gpu]
 
   amd:
-    image: lscr.io/linuxserver/jellyfin:latest
+    image: lscr.io/linuxserver/jellyfin:latest@sha256:934dee66596a9e6c81ea838cb9c436ca22f6fa34642c2b87ca1b36c8e975e924
     environment:
       - DOCKER_MODS=linuxserver/mods:jellyfin-opencl-amd
     devices:
