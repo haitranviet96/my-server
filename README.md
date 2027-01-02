@@ -43,7 +43,7 @@ flowchart TD
     Edge -->|Tailscale| Gateway
     Private["LAN or Tailscale clients"] -->|HTTPS| Proxy
     subgraph Home["Home network"]
-        Gateway["Home gateway"] --> Apps["Immich · Jellyfin<br/>Seerr · Home Assistant"]
+        Gateway["Home gateway"] --> Apps["File Browser<br/>Immich · Jellyfin<br/>Seerr · Home Assistant"]
         Gateway -->|Frigate requests| Proxy["Home Caddy"]
         Proxy --> Apps
         Proxy --> Cameras["Frigate"]
@@ -53,7 +53,7 @@ flowchart TD
 ```
 
 The [home gateway](infra/vps/home-gateway.Caddyfile) accepts requests
-from the VPS for just five hostnames. [Home Caddy](services/caddy/Caddyfile)
+from the VPS for six hostnames. [Home Caddy](services/caddy/Caddyfile)
 handles private tools. That split lets `up.haivita.top` show visitors a
 public status page and give me the full Kuma dashboard through private DNS.
 
@@ -65,9 +65,9 @@ public status page and give me the full Kuma dashboard through private DNS.
 | Route under `haivita.top` | Names |
 | --- | --- |
 | Public, served on the VPS | `up`, `vault` |
-| Public, forwarded to home | `frigate`, `home`, `image`, `jellyfin`, `seerr` |
-| Private DNS, also public | `frigate`, `home`, `image`, `jellyfin`, `seerr`, `up` |
-| Private DNS only | `bazarr`, `disk`, `file`, `glances`, `mon`, `portainer`, `prowlarr`, `qbit`, `radarr`, `sonarr`, `speed` |
+| Public, forwarded to home | `file`, `frigate`, `home`, `image`, `jellyfin`, `seerr` |
+| Private DNS, also public | `file`, `frigate`, `home`, `image`, `jellyfin`, `seerr`, `up` |
+| Private DNS only | `bazarr`, `disk`, `glances`, `mon`, `portainer`, `prowlarr`, `qbit`, `radarr`, `sonarr`, `speed` |
 
 <!-- END routes -->
 

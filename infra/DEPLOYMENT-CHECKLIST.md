@@ -57,8 +57,9 @@ active, booted, and default paths against it, stopping at the first mismatch.
    from `/home/haitv/my-server`. Keep that checkout current before deploying.
    To reload local edits, run `docker compose -f services/filebrowser/compose.yml up -d --force-recreate filebrowser` from the repository root.
 2. Check that `docker exec caddy curl -fsS http://filebrowser:8080/health`
-   succeeds and that signed-out requests to
-   `https://file.haivita.top/api/resources?source=Files&path=/` are denied.
+   succeeds. From both the LAN and the public internet, verify that the login
+   page loads and signed-out requests to
+   `https://file.haivita.top/api/resources?source=Files&path=/` return `401`.
 
 ### If you change Frigate
 

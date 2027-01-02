@@ -27,4 +27,4 @@ docker cp infra/vps/home-gateway.Caddyfile "$gateway:/etc/caddy/Caddyfile"
 docker restart "$gateway" >/dev/null
 "${play[@]}" --tags routes -e "home_tailnet_ip=$home"
 trap - EXIT
-echo 'PASS backup restore and seven-host proxy configuration. DNS is unchanged.'
+echo 'PASS backup restore and eight-host proxy configuration. DNS is unchanged.'
