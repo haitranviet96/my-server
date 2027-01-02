@@ -9,32 +9,6 @@
 	}
 }
 
-# Only tailnet.yml publishes this listener, on the home Tailscale address.
-# The VPS terminates TLS. Never forward arbitrary subdomains to the main map.
-:9080 {
-	@photos host image.haivita.top
-	@media host jellyfin.haivita.top
-	@requests host seerr.haivita.top
-	handle @photos {
-		reverse_proxy immich_server:2283 {
-			header_up X-Forwarded-Proto https
-		}
-	}
-	handle @media {
-		reverse_proxy jellyfin:8096 {
-			header_up X-Forwarded-Proto https
-		}
-	}
-	handle @requests {
-		reverse_proxy seerr:5055 {
-			header_up X-Forwarded-Proto https
-		}
-	}
-	handle {
-		respond 404
-	}
-}
-
 disk.haivita.top {
 	import cloudflare_site
 	basic_auth {

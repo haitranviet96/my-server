@@ -94,14 +94,26 @@ Append `.haivita.top` to each name.
   for certificate renewal. Only the final hop to Frigate on `8971` skips
   verification of its self-signed certificate.
 
+## Recreate a missing home gateway
+
+On the home host, confirm Tailscale is up, home Caddy is running and the
+`multimedia`, `tools` and `webserver` Docker networks exist. From the repo root
+run `bash infra/vps/create-gateway.sh`. It reuses the home Caddy image,
+copies the [gateway configuration](home-gateway.Caddyfile) and binds TCP
+`9080` only on the home Tailscale address. Docker rejects an existing name.
+
+[Check the routes](#check-routes) from the VPS. If a new gateway fails those
+checks, stop the new container and inspect its logs before retrying.
+For an existing gateway, use the repair procedure below.
+
 ## Repair the gateway and backup job
 
 **Expect a brief interruption to remote home traffic.** This repair runs
 a real backup and restarts the dedicated home gateway. It leaves DNS and
 application data in place.
 
-1. Confirm the stack and `vps-home-gateway` are running. Keep the optional
-   `services/caddy/tailnet.yml` binding off to avoid a port `9080` conflict.
+1. Confirm the stack and `vps-home-gateway` are running. If the gateway
+   is missing, [recreate it](#recreate-a-missing-home-gateway) first.
 2. From the NixOS checkout as the owner, run the repair. It needs SSH to
    `a1arm`, noninteractive privilege escalation there, and the cached
    Ansible Core version in [repair-live.sh](repair-live.sh).
@@ -178,6 +190,15 @@ console access available and verify Anbox and LXD connectivity afterward.
    ```bash
    ansible-playbook -i infra/vps/inventory.yml infra/vps/playbook.yml
    ```
+
+For **first activation on a replacement host**, restore the
+[application directories and vault environment](backup/README.md#replace-live-data)
+and verify the [release pins](images/compose.yml) support both databases.
+Confirm the old host is offline and the home gateway accepts the replacement
+VPS address. Append `-e vps_activate=true -e home_tailnet_ip=100.109.243.34`
+to the playbook command. Activation refuses an existing stack `.env`.
+If startup fails after writing it, inspect the stack before retrying.
+[Set up backups](backup/README.md#set-up-backups) and verify both apps.
 
 For **Anbox startup only**, append `--tags anbox_boot` to the command.
 The appliance daemon and NATS must already be healthy. The drop-ins wait

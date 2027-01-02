@@ -21,12 +21,7 @@ caddy validate --config caddy/Caddyfile --adapter caddyfile
 python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("preflight.py").read_text())'
 bash -n backup/backup.sh
 bash -n backup/probe.sh
-bash -n backup/kuma-snapshot.sh
-bash -n backup/kuma-rehearse.sh
-bash -n backup/vault-rehearse.sh
-bash -n backup/vault-arm.sh
-bash -n kuma/routes.sh
-bash -n cutover.sh
+bash -n create-gateway.sh
 bash -n enable-ipv6.sh
 bash -n verify-live.sh
 bash -n repair-live.sh

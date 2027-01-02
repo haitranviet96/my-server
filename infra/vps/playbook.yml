@@ -116,7 +116,7 @@
         - { path: "{{ stack }}/vaultwarden", uid: "19001" }
         - { path: "{{ stack }}/uptime-kuma", uid: "19002" }
 
-    - name: Prepare backup tools independently of app migration
+    - name: Prepare backup tools
       ansible.builtin.import_tasks: backup/prepare.yml
       tags: [backup_prepare]
       when: vps_backup_enabled | default(false) | bool or 'backup_prepare' in ansible_run_tags
@@ -125,22 +125,35 @@
       ansible.builtin.import_tasks: backup/tasks.yml
       when: vps_backup_enabled | default(false) | bool
 
-    - name: Start only after an explicit migration
+    - name: Activate a restored stack on a fresh host
       when: vps_activate | default(false) | bool
+      vars:
+        pins: "{{ (lookup('file', playbook_dir + '/images/compose.yml') | from_yaml).services }}"
+        vault_image: "{{ pins.vaultwarden.image }}"
+        kuma_image: "{{ pins['uptime-kuma'].image }}"
       block:
-        - name: Require the home address and exact migrated releases
+        - name: Check for an existing stack environment
+          ansible.builtin.stat:
+            path: "{{ stack }}/.env"
+            get_checksum: false
+          register: stack_env
+
+        - name: Require a fresh stack, home address and pinned releases
           ansible.builtin.assert:
             that:
+              - not stack_env.stat.exists
               - home_tailnet_ip is defined
-              - vaultwarden_version | default('') is match('^[0-9]+[.][0-9]+[.][0-9]+$')
-              - kuma_version | default('') is match('^2[.][0-9]+[.][0-9]+$')
+              - vaultwarden_version is undefined
+              - kuma_version is undefined
+              - vault_image is match('^vaultwarden/server:[1-9][0-9]*[.][0-9]+[.][0-9]+@sha256:[a-f0-9]{64}$')
+              - kuma_image is match('^louislam/uptime-kuma:2[.][0-9]+[.][0-9]+@sha256:[a-f0-9]{64}$')
 
         - name: Identify the VPS Tailscale interface
           ansible.builtin.command: tailscale ip -4
           register: tailscale
           changed_when: false
 
-        - name: Check Tailscale IPs and migrated data without displaying credentials
+        - name: Check Tailscale IPs and restored data without displaying credentials
           ansible.builtin.script:
             cmd: "preflight.py {{ home_tailnet_ip | quote }} {{ tailscale.stdout | quote }}"
             executable: /usr/bin/python3
@@ -172,8 +185,8 @@
               HOME_TAILNET_IP={{ home_tailnet_ip }}
               VPS_TAILNET_IP={{ tailscale.stdout | trim }}
               VPS_INGRESS_IP={{ ingress.stdout | trim }}
-              VAULTWARDEN_VERSION={{ vaultwarden_version }}
-              KUMA_VERSION={{ kuma_version }}
+              VAULTWARDEN_VERSION={{ vault_image.split(':', 1)[1] }}
+              KUMA_VERSION={{ kuma_image.split(':', 1)[1] }}
 
         - name: Validate Compose and Caddy before changing the running stack
           ansible.builtin.command:

@@ -91,8 +91,6 @@ PY
 # may contain real credentials on the home server.
 export UPLOAD_LOCATION=/tmp/validation/uploads DB_DATA_LOCATION=/tmp/validation/db
 export DB_USERNAME=example DB_PASSWORD=example DB_DATABASE_NAME=example
-export HOME_TAILNET_IP=100.64.0.1 VPS_TAILNET_IP=100.64.0.2 VAULTWARDEN_ENV_FILE=/dev/null
-export KUMA_VERSION=2 VAULTWARDEN_VERSION=latest
 for file in infra/vps/images/compose.yml services/*/compose.yml services/*/docker-compose*.yml; do
   [[ "$file" == services/homepage/* ]] && continue
   printf 'Validating %s\n' "$file"
@@ -107,12 +105,6 @@ docker compose --env-file /dev/null -f services/frigate/compose.yml \
     all(.ports[]?; .target != 5000) and
     any(.ports[]?; .target == 8971 and .published == "8971" and .protocol == "tcp")' >/dev/null ||
   { echo "Keep Frigate port 5000 internal and publish TCP 8971 for Caddy" >&2; exit 1; }
-
-# The optional tailnet overlay must never add a wildcard host binding.
-docker compose --env-file /dev/null -f services/caddy/compose.yml \
-  -f services/caddy/tailnet.yml config --format json --no-env-resolution |
-  jq -e '[.services.caddy.ports[] | select(.target == 9080)] |
-    length == 1 and .[0].host_ip == "100.64.0.1" and .[0].published == "9080"' >/dev/null
 
 if [[ -d tests ]]; then
   PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests

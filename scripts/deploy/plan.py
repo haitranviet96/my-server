@@ -59,7 +59,10 @@ def protected_checks(root, changes):
 
 def gateway_checks(root, changes):
     selected, _ = select(root, changes)
-    return [name for name in ("seerr", "caddy") if name in selected]
+    checks = [name for name in ("seerr", "caddy") if name in selected]
+    if "infra/vps/home-gateway.Caddyfile" in changes:
+        checks.append("vps-home-gateway")
+    return checks
 
 
 def automatic(root, changes):
