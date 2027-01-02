@@ -35,7 +35,42 @@ def vps_pins(text):
     return pins
 
 
+LOCK = "infra/flake.lock"
+IMMICH = "services/immich/compose.yml"
+APPS = {"ghcr.io/immich-app/immich-server", "ghcr.io/immich-app/immich-machine-learning"}
+
+
+def verify_lock(before, after):
+    old, new = json.loads(before), json.loads(after)
+    require(isinstance(old, dict) and isinstance(new, dict) and isinstance(old.get("nodes"), dict)
+            and isinstance(new.get("nodes"), dict), "invalid flake lock")
+    changed = False
+    for name, node in old["nodes"].items():
+        previous = node.get("locked")
+        current = new["nodes"].get(name)
+        require(isinstance(current, dict), "flake input removed")
+        if previous == current.get("locked"):
+            continue
+        updated = current.get("locked")
+        require(isinstance(previous, dict) and previous.get("type") == "github"
+                and isinstance(updated, dict), "unexpected flake input")
+        require(isinstance(updated.get("rev"), str) and re.fullmatch("[0-9a-f]{40}", updated["rev"])
+                and updated["rev"] != previous["rev"]
+                and isinstance(updated.get("narHash"), str)
+                and re.fullmatch(r"sha256-[A-Za-z0-9+/]{43}=", updated["narHash"])
+                and updated["narHash"] != previous["narHash"]
+                and type(updated.get("lastModified")) is int
+                and updated["lastModified"] >= previous["lastModified"], "invalid flake revision")
+        for key in ("rev", "narHash", "lastModified"):
+            previous[key] = updated[key]
+        changed = True
+    require(changed and old == new, "only existing flake input revisions may change")
+
+
 def change(path, before, after):
+    if path == LOCK:
+        verify_lock(before, after)
+        return before, after
     if path == VPS_PATH:
         old, new = vps_pins(before), vps_pins(after)
         changed = [key for key in old if old[key] != new[key]]
@@ -64,6 +99,10 @@ def change(path, before, after):
         digest = x[4][1:] if x[4] else BASELINES.get(ref)
         require(digest and re.fullmatch(DIGEST, digest), "review initial pin without a baseline")
         pairs.add((ref + "@" + digest, y[2] + (y[3] or "") + y[4]))
+    if path == IMMICH and any(a.split(":")[0] in APPS for a, _ in pairs):
+        require(len(pairs) == 2 and {a.split(":")[0] for a, _ in pairs} == APPS,
+                "both Immich applications must update together")
+        return tuple(zip(*sorted(pairs)))
     require(len(pairs) == 1, "expected one image update")
     return pairs.pop()
 
@@ -107,7 +146,7 @@ def release(pin, arch="amd64"):
             versions.append(tuple(map(int, m.groups())))
     tagged = re.fullmatch(VERSION, tag)
     if tagged:
-        if not versions or arch == "arm64":
+        if not versions or arch == "arm64" or repo in APPS:
             raw = inspect(repo + ":" + tag, "--raw", arch)
             require("sha256:" + hashlib.sha256(raw).hexdigest() == digest, "tag does not resolve to pin")
         versions.append(tuple(map(int, tagged.groups())))
@@ -116,11 +155,28 @@ def release(pin, arch="amd64"):
 
 
 def verify(old, new, path=None):
+    if path == LOCK:
+        verify_lock(old, new)
+        return "lock"
+    if path == IMMICH and isinstance(old, tuple):
+        for pins in (old, new):
+            tags = {pin.split("@")[0].split(":")[-1] for pin in pins}
+            require(len(tags) == 1 and re.fullmatch(VERSION, next(iter(tags))),
+                    "Immich versions must match")
+        for start, end in zip(old, new):
+            verify(start, end)
+        return "immich"
+    # change() produces identical references only when adding a missing pin.
+    if path and path != VPS_PATH and old == new:
+        ref, digest = old.split("@")
+        require(BASELINES.get(ref) == digest, "pin does not match recorded baseline")
+        return "pin"
     require(old.split("@")[1] != new.split("@")[1], "unchanged artifact")
     arch = "arm64" if path == VPS_PATH else "amd64"
     start, end = release(old, arch), release(new, arch)
     require(start[0] == end[0] and start < end, "not a stable patch or minor upgrade")
     print(f"Confirmed {start} -> {end}")
+    return "vps" if path == VPS_PATH else "home"
 
 
 def merged():
@@ -139,7 +195,11 @@ def merged():
 
 if __name__ == "__main__":
     path, old, new = merged()
-    verify(old, new, path)
+    target = verify(old, new, path)
+    if target in ("lock", "immich"):
+        print(f"target={target}. Verified merge. Apply manually.")
+    if target == "pin":
+        print("Initial pin matches recorded baseline. Skipping deployment.")
     if "GITHUB_OUTPUT" in os.environ:
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-            print("target=" + ("vps" if path == VPS_PATH else "home"), file=output)
+            print("target=" + target, file=output)

@@ -3,18 +3,24 @@
 Use this guide to decide whether a pull request needs your review and
 what can restart after a merge. For a failed rollout, go to [recovery](#recovery).
 
-When enabled, [Renovate](../.github/workflows/renovate.yml) runs daily at
-**06:17 Bangkok time**. It can have four PRs open at once. The private
-GitHub App can merge **at most one** verified image update per live scan.
+When enabled, [Renovate](../.github/workflows/renovate.yml) runs daily
+at 06:17 Bangkok time. It can have 15 PRs open
+at once. Initial digest pins have lower priority than release updates and
+use separate branches. Both count toward the same limit. The private
+GitHub App processes eligible PRs sequentially with no merge count limit.
+After each merge it updates stale branches and waits for fresh validation.
+The run summary lists decisions for each candidate.
 
 ## Decide who reviews a PR
 
 | Change | Decision |
 | --- | --- |
+| First home pin matching the recorded image and tag | Auto-merge without deployment |
 | One stable patch or minor upgrade within the same nonzero major | Eligible for automatic review |
-| Major version, prerelease, rebuild, variant switch, or grouped update | Review manually |
+| Matching stable Immich server and ML patch or minor upgrade | Auto-merge both together, roll out manually |
+| Major version, prerelease, rebuild, variant switch, or other grouped update | Review manually |
 | Missing or conflicting version evidence, or unknown starting image | Review manually |
-| Monday NixOS lock refresh | [Review the hosted build](#weekly-nixos-updates) and merge manually |
+| Monday NixOS lock refresh | Auto-merge revision updates after the [hosted build](#weekly-nixos-updates) |
 
 A digest identifies an exact image. **A different digest alone doesn't
 prove a version upgrade.** The [release policy](../scripts/updates/policy.py)
@@ -24,16 +30,19 @@ compares both images on `linux/amd64` for home or `linux/arm64` for the VPS.
 <summary>Why is an image PR still open?</summary>
 
 - **Checks pending.** The [merge script](../scripts/updates/merge.py) on
-  trusted `main` polls every 20 seconds for up to five minutes. Later scans
+  trusted `main` polls every 20 seconds for up to five minutes per PR
+  or 30 minutes for a flake lock build. Later scans
   reconsider pending PRs. Renovate's own auto-merge is off.
 - **Branch changed.** The private app's PR must be clean and up to date.
   GitHub Actions must pass `validate` on the exact commit being merged.
-- **Image unknown.** The PR must pin one image in one supported file.
+- **Image unknown.** Except for the Immich pair, each PR must pin one image in one supported file.
   For a first pin, check the [recorded baseline](../scripts/updates/baselines.json)
   against the deployed image. A committed digest takes precedence.
 - **Version unclear.** An exact version tag that resolves to the digest can
-  supply missing version evidence. Review Immich server and machine learning
-  variables together because Renovate skips those interpolated references.
+  supply missing version evidence. Renovate groups the two
+  Immich application images once both have updates. Both version tags must
+  match and resolve to the proposed digests. Apply the pair manually
+  after checking release notes and backups.
 - **VPS releases paused.** Both automatic merge and deployment of
   [VPS pins](../infra/vps/images/compose.yml) require `VPS_UPDATES_ENABLED=true`.
 
@@ -46,7 +55,12 @@ A successful merge can still leave the old version running.
 
 - **Maintainer merge** — The [ordinary home plan](../infra/DEPLOYMENT-CHECKLIST.md)
   applies. Reconcile a manually merged VPS pin on the VPS yourself.
-- **Private app merge** — The push workflow rechecks the release.
+- **Private app pin** — The push workflow checks the digest against the
+  recorded baseline again. A match selects `target=pin` and skips both
+  deployment jobs. This compares a saved snapshot and does not query the host.
+- **Immich application pair or NixOS lock** — The push checks the merge
+  again and skips both release jobs. The running system stays unchanged.
+- **Other private app upgrade** — The push workflow rechecks the release.
   The home runner updates only the affected running service. If home is
   offline, VPS releases wait while the VPS continues serving traffic.
 
@@ -87,11 +101,11 @@ To check both apps without deployment, run the [read-only VPS check](../infra/vp
 On Mondays, Renovate can refresh [flake.lock](../infra/flake.lock) for
 `nixos-unstable`. Flake revisions don't follow patch or minor version rules.
 
-1. Review the input revisions and affected services.
-2. Confirm the hosted [validate job](../.github/workflows/validate.yml)
-   builds the full NixOS system for the lock PR.
-3. After merging manually, [check the host paths](../infra/DEPLOYMENT-CHECKLIST.md#if-host-verification-fails).
-   Activation and reboot are manual.
+The hosted [validate job](../.github/workflows/validate.yml) builds the
+full NixOS system before merge. Only revisions, timestamps and hashes of
+existing GitHub inputs can change automatically. Review other changes manually.
+Activation and reboot remain manual. After activation,
+[check the host paths](../infra/DEPLOYMENT-CHECKLIST.md#if-host-verification-fails).
 
 ## Recovery
 
@@ -145,7 +159,7 @@ doesn't install the app.
 5. On `main`, select **Actions → Renovate → Run workflow**. Leave preview
    selected. Confirm authentication, repository scope, and proposed changes.
    Preview doesn't create PRs.
-6. Set the repository variable `RENOVATE_ENABLED=true` for daily scans.
+6. Set the repository variable `RENOVATE_ENABLED=true` for scheduled scans.
    To run immediately, clear preview on a manual run. Check the first PR's
    `validate` result, backups, and subsequent push run.
 

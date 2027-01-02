@@ -1,10 +1,10 @@
-"""Merge at most one validated private-app update per scan from trusted main."""
+"""Merge validated private-app updates sequentially from trusted main."""
 import json
 import os
 import subprocess
 import time
 
-from scripts.updates.policy import VPS_PATH, change, require, verify
+from scripts.updates.policy import LOCK, VPS_PATH, change, require, verify
 
 BOT = 375258366
 
@@ -31,68 +31,85 @@ def checked(head):
     return bool(checks) and all(c["conclusion"] == "success" for c in checks)
 
 
-def ready_prs(base, repo):
-    # Renovate often opens a PR seconds before this step. Poll only this batch,
-    # re-reading the author, base and exact head before accepting a green check.
-    pending = [pr["number"] for pr in api("pulls?state=open&base=main&per_page=100")
-               if candidate(pr, base, repo)]
+def fetch(ref):
+    git("-c", "credential.helper=!gh auth git-credential", "fetch", "--no-tags", "origin", ref)
+    return git("rev-parse", "FETCH_HEAD")
+
+
+def ready_pr(number, base, repo):
     deadline = time.monotonic() + 300
-    while pending:
-        waiting = []
-        for number in pending:
-            pr = api(f"pulls/{number}")
-            if not candidate(pr, base, repo):
-                continue
-            state = pr["mergeable_state"]
-            if state == "clean" and checked(pr["head"]["sha"]):
-                yield pr
-            elif state in ("unknown", "blocked", "clean"):
-                waiting.append(number)
-            else:
-                print(f"PR #{number} held for review: {state}")
-        if not waiting:
-            return
-        if time.monotonic() + 20 > deadline:
-            print(f"Still waiting for validation or branch rules: {waiting}")
-            return
-        print(f"Waiting for validation or branch rules: {waiting}", flush=True)
+    updating = None
+    fetched = None
+    while True:
+        pr = api(f"pulls/{number}")
+        require(candidate(pr, base, repo), "PR or base changed")
+        head = pr["head"]["sha"]
+        state = pr["mergeable_state"]
+        if head != fetched:
+            # Only inspect Git objects. Never check out a PR or run its scripts.
+            require(fetch(f"refs/pull/{number}/head") == head, "PR changed")
+            fetched = head
+            ancestor = git("merge-base", base, head)
+            if git("diff", "--name-only", ancestor, head) == LOCK:
+                deadline = time.monotonic() + 1800
+            if ancestor != base:
+                require(not updating, "still behind main after branch update")
+                api(f"pulls/{number}/update-branch", "-X", "PUT", "-f", "expected_head_sha=" + head)
+                updating = head
+        if head != updating:
+            if state == "clean" and checked(head):
+                return pr
+            require(state in ("unknown", "blocked", "clean", "behind"), f"branch state {state}")
+        require(time.monotonic() + 20 <= deadline, "waiting for branch update or validation")
         time.sleep(20)
-        pending = waiting
 
 
 def review(pr, base):
-    number, head = pr["number"], pr["head"]["sha"]
-    # Only read blobs. Never check out the candidate or execute PR-provided scripts.
-    git("-c", "credential.helper=!gh auth git-credential", "fetch", "--no-tags", "origin",
-        f"refs/pull/{number}/head")
-    require(git("rev-parse", "FETCH_HEAD") == head, "PR changed")
-    require(git("merge-base", base, head) == base, "stale base")
+    head = pr["head"]["sha"]
     paths = git("diff", "--no-renames", "--name-only", base, head).splitlines()
     require(len(paths) == 1, "multiple files")
     path = paths[0]
-    require(path != "infra/flake.lock", "NixOS inputs require manual review")
     require(all(git("ls-tree", rev, "--", path).startswith("100644 blob ") for rev in (base, head)),
             "new file or mode change")
     old, new = change(path, *(subprocess.check_output(["git", "show", f"{rev}:{path}"]).decode()
                               for rev in (base, head)))
     if path == VPS_PATH:
         require(os.environ.get("VPS_UPDATES_ENABLED") == "true", "VPS releases disabled")
-    verify(old, new, path)
-    print(f"Verified PR #{number} in {path}")
+    return verify(old, new, path)
 
 
 def main():
+    decisions = {}
+    try:
+        scan(decisions)
+    finally:
+        if "GITHUB_STEP_SUMMARY" in os.environ:
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                print("## Renovate merge decisions\n", file=summary)
+                if not decisions:
+                    print("No eligible app PRs found before the scan ended.", file=summary)
+                for number, reason in decisions.items():
+                    print(f"- #{number} — {reason}", file=summary)
+
+
+def scan(decisions):
     base, repo = os.environ["GITHUB_SHA"], os.environ["GITHUB_REPOSITORY"]
     require(git("rev-parse", "HEAD") == base, "unexpected workflow revision")
-    candidates = 0
-    for pr in ready_prs(base, repo):
-        candidates += 1
-        n = pr["number"]
+    prs = api("pulls?state=open&base=main&per_page=100")
+    # Leave the potentially long NixOS build until after the image updates.
+    numbers = [pr["number"] for pr in sorted(prs, key=lambda pr: "lock-file-maintenance" in pr["head"]["ref"])
+               if candidate(pr, base, repo)]
+    decisions.update(dict.fromkeys(numbers, "Deferred until the next scan"))
+    for n in numbers:
         try:
-            review(pr, base)
+            pr = ready_pr(n, base, repo)
+            target = review(pr, base)
         except (ValueError, KeyError, subprocess.SubprocessError) as exc:
+            reason = str(exc) if isinstance(exc, ValueError) else "GitHub, Git or registry verification failed"
+            decisions[n] = f"Held for review — {reason}"
             print(f"PR #{n} held for review: {exc}")
             continue
+        decisions[n] = "Verified but merge did not complete. Check the workflow log."
         rules = api("rules/branches/main")
         require(any(r["type"] == "required_status_checks"
                     and r["parameters"]["strict_required_status_checks_policy"]
@@ -102,10 +119,15 @@ def main():
         result = api(f"pulls/{n}/merge", "-X", "PUT", "-f", "merge_method=merge",
                      "-f", "sha=" + pr["head"]["sha"])
         require(result["merged"], "GitHub declined merge")
+        decisions[n] = {
+            "pin": "Merged initial pin matching recorded baseline. No deployment.",
+            "lock": "Merged validated NixOS lock update. Activation remains manual.",
+            "immich": "Merged matching Immich upgrades. Rollout remains manual.",
+        }.get(target, f"Merged verified {target} patch or minor upgrade.")
         print(f"Merged PR #{n}")
-        break
-    else:
-        print(f"No merge. Reviewed {candidates} current app PR(s).")
+        # A successful merge invalidates validation on the remaining branches.
+        base = result["sha"]
+        require(fetch("refs/heads/main") == base, "main advanced outside this scan")
 
 
 if __name__ == "__main__":
