@@ -2,7 +2,7 @@ name: multimedia
 
 services:
   qbittorrent:
-    image: lscr.io/linuxserver/qbittorrent:latest
+    image: lscr.io/linuxserver/qbittorrent:latest@sha256:868760f6cfd3c2c5ecb759ddf95767f054cd2d04a4bae5bc5968274b171c6754
     container_name: qbittorrent
     env_file:
       - ../docker.env
