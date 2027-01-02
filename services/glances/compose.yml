@@ -3,7 +3,7 @@ name: webserver
 services:
   glances:
     container_name: glances
-    image: nicolargo/glances:latest@sha256:250b2323f3bec09464c1e88aa8fe38cb0cd15200436db7f02a5ce9d5fa5a3e80
+    image: nicolargo/glances:latest@sha256:920086373fa60cce831c7bc571d3f11328aa8cc7cf1297d92c4455a40a47640d
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # Uncomment the below line if you want glances to display host OS detail instead of container's
