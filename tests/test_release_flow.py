@@ -119,7 +119,8 @@ class ReleaseFlow(unittest.TestCase):
             if path.startswith("pulls?"):
                 return [first, second]
             if path == "pulls/2":
-                second["base"] = dict(first["base"], sha=self.git("rev-parse", "main"))
+                # GitHub retains the original base SHA after the first PR merges.
+                self.assertNotEqual(second["base"]["sha"], self.git("rev-parse", "main"))
                 return second
             self.assertNotEqual(path, "pulls/2/update-branch")
             if path.startswith("commits/"):
