@@ -12,7 +12,9 @@ Renovate rebases on conflicts. The merge script reuses a passing check
 when only the root README, docs or a separate service changed on main.
 Changes to the same service or shared inputs trigger a branch update
 and fresh validation. Lock PRs refresh after any change outside those docs.
-The run summary lists decisions for each candidate.
+The run summary lists decisions for each candidate. When a live scan holds
+a PR, the app explains why in a comment. It edits that comment only when
+the reason changes.
 
 ## Decide who reviews a PR
 
