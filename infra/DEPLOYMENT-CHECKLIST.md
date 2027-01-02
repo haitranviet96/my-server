@@ -24,7 +24,7 @@ and review the diff before committing.
 
 ```bash
 bash scripts/validate.sh
-python3 scripts/deploy/plan.py --automatic --before "$(git rev-parse origin/main)"
+python3 -B -m scripts.deploy.plan --automatic --before "$(git rev-parse origin/main)"
 ```
 
 Read the output alongside the [workflow path filters](../.github/workflows/deploy.yml).
@@ -32,11 +32,17 @@ One push can select several jobs.
 
 | Output | What the home runner does |
 | --- | --- |
+| `pins` | Skips first pins matching the recorded image and tag. |
+| `manual` | Leaves these projects untouched. Review the active profile and running digest separately. |
 | `services` | Deploys the listed projects. Expect possible restarts. |
 | `video` | Checks Frigate recordings or Jellyfin playback hardware. |
 | `protected` | Checks Immich in place. |
 | `gateway` | Checks Seerr, home Caddy, local HTTPS and the dedicated gateway. |
 | `verify_host=true` | Compares NixOS system paths and checks kernel modules. |
+
+Check the plan summary for image-only changes. Neither `pins` nor `manual`
+confirms the live state. Keep pinned image edits separate from configuration
+changes to the same project, which still select the ordinary jobs.
 
 Empty service lists skip those jobs. Check the [service table](../README.md#how-i-manage-both-machines)
 if a project is missing. A shared `services/docker.env` change can select multiple projects.

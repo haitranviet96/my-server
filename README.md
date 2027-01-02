@@ -117,11 +117,13 @@ checks both SQLite databases before pruning older copies.
 - **[Renovate](docs/updates.md) and [GitHub Actions](.github/workflows/deploy.yml)**
   check image versions for each CPU architecture. The private app can merge
   multiple validated changes in a daily scan. Verified patch and minor
-  upgrades can deploy. Matching initial pins need no restart. I apply
-  paired Immich upgrades and activate NixOS generations manually after merge.
+  upgrades can deploy. Matching initial pins need no restart. When I merge
+  an image change myself, the plan flags it for manual review so a digest
+  change alone cannot trigger an upgrade. I apply paired Immich upgrades
+  and activate NixOS generations manually after merge.
 
 <details>
-<summary>See which home services deploy on an ordinary push</summary>
+<summary>See which home services deploy on a configuration change</summary>
 
 <!-- BEGIN deployments -->
 

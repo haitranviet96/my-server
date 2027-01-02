@@ -58,8 +58,12 @@ compares both images on `linux/amd64` for home or `linux/arm64` for the VPS.
 Follow both **Renovate** and **Deploy home services** in Actions.
 A successful merge can still leave the old version running.
 
-- **Maintainer merge** — The [ordinary home plan](../infra/DEPLOYMENT-CHECKLIST.md)
-  applies. Reconcile a manually merged VPS pin on the VPS yourself.
+- **Maintainer merge** — For home projects with only pinned image edits,
+  the [ordinary home plan](../infra/DEPLOYMENT-CHECKLIST.md) reports matching
+  first pins as `pins` and other changes as `manual`. Check the summary even
+  when the run succeeds. The runner leaves these containers alone. A change
+  to the same project's configuration still selects its ordinary jobs.
+  Reconcile a manually merged VPS pin on the VPS yourself.
 - **Private app pin** — The push workflow checks the digest against the
   recorded baseline again. A match selects `target=pin` and skips both
   deployment jobs. This compares a saved snapshot and does not query the host.

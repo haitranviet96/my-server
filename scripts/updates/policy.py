@@ -90,15 +90,8 @@ def change(path, before, after):
     # Existing PRs can outlive a change to Renovate's scan scope.
     require(f"services/{project}/**" not in RENOVATE["ignorePaths"], "service excluded from Renovate")
     require(filename in ("compose.yml", EXTRA.get(project)), "unsupported manifest")
-    old, new = before.splitlines(True), after.splitlines(True)
-    require(len(old) == len(new), "not an image-only diff")
     pairs = set()
-    for a, b in zip(old, new):
-        if a == b:
-            continue
-        x, y = (IMAGE.fullmatch(line.removesuffix("\n")) for line in (a, b))
-        require(x and y and x[1] == y[1] and x[2] == y[2] and x[5] == y[5]
-                and y[4] and a.endswith("\n") == b.endswith("\n"), "unexpected edit or missing pin")
+    for x, y in image_edits(before, after):
         if x[3] != y[3]:
             require(all(re.fullmatch(VERSION, (m[3] or "")[1:]) for m in (x, y)),
                     "channel or variant change")
@@ -112,6 +105,29 @@ def change(path, before, after):
         return tuple(zip(*sorted(pairs)))
     require(len(pairs) == 1, "expected one image update")
     return pairs.pop()
+
+
+def image_edits(before, after):
+    """Parse pinned image replacements without deciding release eligibility."""
+    old, new = before.splitlines(True), after.splitlines(True)
+    require(len(old) == len(new), "not an image-only diff")
+    edits = []
+    for a, b in zip(old, new):
+        if a == b:
+            continue
+        x, y = (IMAGE.fullmatch(line.removesuffix("\n")) for line in (a, b))
+        require(x and y and x[1] == y[1] and x[2] == y[2] and x[5] == y[5]
+                and y[4] and a.endswith("\n") == b.endswith("\n"), "unexpected edit or missing pin")
+        edits.append((x, y))
+    require(edits, "no image changes")
+    return edits
+
+
+def matching_initial_pins(before, after):
+    """Return False for other pinned replacements and reject configuration edits."""
+    return all(not old[4] and old[3] == new[3]
+               and BASELINES.get(old[2] + (old[3] or "")) == new[4][1:]
+               for old, new in image_edits(before, after))
 
 
 def inspect(ref, mode, arch):

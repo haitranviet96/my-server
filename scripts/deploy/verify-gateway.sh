@@ -3,18 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 seerr=(docker compose --env-file /dev/null -f services/seerr/compose.yml)
-expected=$("${seerr[@]}" config --hash seerr)
 actual=$(docker inspect --type container --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' seerr)
 pin=$("${seerr[@]}" config --images)
-if [[ $expected != "seerr $actual" ]]; then
-  # A matching initial digest pin deliberately leaves the tag-only container running.
-  tag=${pin%@*}
-  baseline=$(jq -er --arg tag "$tag" '.[$tag]' scripts/updates/baselines.json)
-  [[ $pin == "$tag@$baseline" ]] || { echo "Seerr configuration drift" >&2; exit 1; }
-  expected=$(printf 'services:\n  seerr:\n    image: %s\n' "$tag" |
-    "${seerr[@]}" -f - config --hash seerr)
-fi
-[[ $expected == "seerr $actual" ]] || { echo "Seerr configuration drift" >&2; exit 1; }
+expected=$(bash scripts/deploy/config-hash.sh seerr "$actual" "$pin" "${seerr[@]}")
+[[ $expected == "seerr $actual" ]] ||
+  { echo "Seerr configuration drift" >&2; exit 1; }
 image=$(docker image inspect --format '{{.Id}}' "$pin")
 state=$(docker inspect --type container --format '{{.Image}} {{.State.Health.Status}}' seerr)
 [[ $state == "$image healthy" ]] || { echo "Check Seerr image and health" >&2; exit 1; }
