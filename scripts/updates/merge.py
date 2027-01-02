@@ -18,9 +18,10 @@ def api(path, *args):
     return json.loads(subprocess.check_output(["gh", "api", f"repos/{repo}/{path}", *args]))
 
 
-def candidate(pr, base, repo):
+def candidate(pr, repo):
+    # PR base metadata can lag main. review_path compares against the actual tip.
     return (pr["state"] == "open" and not pr["draft"] and pr["user"]["id"] == BOT
-            and pr["base"]["ref"] == "main" and pr["base"]["sha"] == base
+            and pr["base"]["ref"] == "main"
             and pr["head"]["repo"] and pr["head"]["repo"]["full_name"] == repo
             and pr["head"]["ref"].startswith("renovate/"))
 
@@ -63,7 +64,7 @@ def ready_pr(number, base, repo):
     fetched = None
     while True:
         pr = api(f"pulls/{number}")
-        require(candidate(pr, base, repo), "PR or base changed")
+        require(candidate(pr, repo), "PR identity, state or target branch changed")
         head = pr["head"]["sha"]
         state = pr["mergeable_state"]
         if head != fetched:
@@ -118,7 +119,7 @@ def scan(decisions):
     prs = api("pulls?state=open&base=main&per_page=100")
     # Leave the potentially long NixOS build until after the image updates.
     numbers = [pr["number"] for pr in sorted(prs, key=lambda pr: "lock-file-maintenance" in pr["head"]["ref"])
-               if candidate(pr, base, repo)]
+               if candidate(pr, repo)]
     decisions.update(dict.fromkeys(numbers, "Deferred until the next scan"))
     for n in numbers:
         try:
