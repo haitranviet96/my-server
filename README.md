@@ -114,8 +114,9 @@ checks both SQLite databases before pruning older copies.
   the services that need them.
 - **[Renovate](docs/updates.md) and [GitHub Actions](.github/workflows/deploy.yml)**
   check image versions for each CPU architecture. The private app can merge
-  one verified patch or minor upgrade per scan. I review NixOS updates and
-  decide when the host switches generations.
+  multiple validated changes in a daily scan. Verified patch and minor
+  upgrades can deploy. Matching initial pins need no restart. I apply
+  paired Immich upgrades and activate NixOS generations manually after merge.
 
 <details>
 <summary>See which home services deploy on an ordinary push</summary>

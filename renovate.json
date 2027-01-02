@@ -20,7 +20,22 @@
     ]
   },
   "pinDigests": true,
-  "prConcurrentLimit": 4,
+  "prConcurrentLimit": 15,
+  "prHourlyLimit": 0,
+  "packageRules": [
+    {
+      "matchUpdateTypes": ["pinDigest"],
+      "prPriority": -10
+    },
+    {
+      "matchPackageNames": [
+        "ghcr.io/immich-app/immich-server",
+        "ghcr.io/immich-app/immich-machine-learning"
+      ],
+      "groupName": "Immich applications",
+      "minimumGroupSize": 2
+    }
+  ],
   "automerge": false,
   "platformAutomerge": false,
   "ignoreTests": false,
@@ -31,7 +46,7 @@
     "infra/flake.nix",
     "infra/flake.lock"
   ],
-  "rebaseWhen": "behind-base-branch",
+  "rebaseWhen": "conflicted",
   "pinDigest": {
     "groupName": null,
     "branchTopic": "{{{depNameSanitized}}}-pin"

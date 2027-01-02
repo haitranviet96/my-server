@@ -137,6 +137,9 @@ def prepare(root, path, secret):
 
 
 def deploy(root, path, old, new, secret):
+    if old == new:
+        print("No image change. Skipping deployment.")
+        return
     project = path.split("/")[1]
     directory, compose = prepare(root, path, secret)
     custom = path.endswith("/Dockerfile")

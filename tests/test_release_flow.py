@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -47,14 +48,14 @@ class ReleaseFlow(unittest.TestCase):
             return {"check_runs": [{"name": "validate", "app": {"id": 15368}, "conclusion": "success"}]}
         if path == "rules/branches/main":
             return [{"type": "required_status_checks", "parameters": {
-                "strict_required_status_checks_policy": True, "required_status_checks": [CHECK]}}]
+                "strict_required_status_checks_policy": False, "required_status_checks": [CHECK]}}]
         if path == "branches/main":
             return {"commit": {"sha": self.git("rev-parse", "main")}}
         self.assertEqual(path, "pulls/1/merge")
         self.assertEqual(args, ("-X", "PUT", "-f", "merge_method=merge", "-f", "sha=" + self.head))
         self.git("merge", "--no-ff", "-qm", "merge", self.head)
         self.merges.append(self.head)
-        return {"merged": True}
+        return {"merged": True, "sha": self.git("rev-parse", "main")}
 
     def candidate(self, path, data):
         self.git("switch", "-qc", "renovate/test")
@@ -83,9 +84,98 @@ class ReleaseFlow(unittest.TestCase):
                 self.assertEqual(vps.requests(False), [[old, new]])
             return path
 
+    def test_recorded_pin_merges_without_deployment(self):
+        ref, digest = next(iter(policy.BASELINES.items()))
+        line = "    image: " + ref
+        Path(IMAGE).write_text(line)
+        self.git("commit", "-qam", "unpinned image")
+        self.base = self.git("rev-parse", "HEAD")
+        self.candidate(IMAGE, line + "@" + digest)
+        with patch.dict(os.environ, GITHUB_SHA=self.base, GITHUB_REPOSITORY=REPO,
+                        BEFORE=self.base, GITHUB_STEP_SUMMARY="summary", GITHUB_OUTPUT="output"), \
+                patch.object(merge, "api", side_effect=self.api), patch.object(policy, "release") as read:
+            merge.main()
+            read.assert_not_called()
+            self.assertEqual(self.merges, [self.head])
+            self.assertIn("#1 — Merged initial pin", Path("summary").read_text())
+            subprocess.run([sys.executable, policy.__file__], check=True)
+            self.assertEqual(Path("output").read_text(), "target=pin\n")
+
+    def test_two_unrelated_merges_reuse_validated_heads(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        first = self.pr
+        self.git("branch", "-m", "renovate/test", "renovate/first")
+        self.git("switch", "-qc", "renovate/second")
+        pin = policy.vps_pins(self.pins)["vaultwarden"]
+        Path(policy.VPS_PATH).write_text(self.pins.replace(pin, "vaultwarden/server:1.999.0@sha256:" + "c" * 64))
+        self.git("commit", "-qam", "second")
+        stale = self.git("rev-parse", "HEAD")
+        self.git("update-ref", "refs/pull/2/head", stale)
+        self.git("switch", "-q", "main")
+        second = dict(first, number=2, head=dict(first["head"], sha=stale, ref="renovate/second"))
+        checks = []
+
+        def api(path, *args):
+            if path.startswith("pulls?"):
+                return [first, second]
+            if path == "pulls/2":
+                second["base"] = dict(first["base"], sha=self.git("rev-parse", "main"))
+                return second
+            self.assertNotEqual(path, "pulls/2/update-branch")
+            if path.startswith("commits/"):
+                self.head = path.split("/")[1]
+                checks.append(self.head)
+            return self.api(path.replace("pulls/2/merge", "pulls/1/merge"), *args)
+
+        with patch.dict(os.environ, GITHUB_SHA=self.base, GITHUB_REPOSITORY=REPO,
+                        VPS_UPDATES_ENABLED="true"), patch.object(merge, "api", side_effect=api), \
+                patch.object(merge.time, "sleep"), \
+                patch.object(policy, "release", side_effect=[(1, 2, 3), (1, 2, 4)] * 2):
+            merge.main()
+        self.assertEqual(stale, second["head"]["sha"])
+        self.assertEqual(checks, [first["head"]["sha"], second["head"]["sha"]])
+        self.assertEqual(self.merges, checks)
+
+    def test_related_changes_refresh_before_validation(self):
+        self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
+        stale = self.head
+        Path("services/glances/config.yml").write_text("changed")
+        self.git("add", ".")
+        self.git("commit", "-qm", "related config")
+        self.base = self.pr["base"]["sha"] = self.git("rev-parse", "HEAD")
+
+        def api(path, *args):
+            if path == "pulls/1/update-branch":
+                self.assertEqual(args[-1], "expected_head_sha=" + stale)
+                self.git("switch", "-q", "renovate/test")
+                self.git("merge", "-qm", "refresh", "main")
+                self.head = self.pr["head"]["sha"] = self.git("rev-parse", "HEAD")
+                self.git("update-ref", "refs/pull/1/head", self.head)
+                self.git("switch", "-q", "main")
+                return {}
+            self.assertNotEqual(path, f"commits/{stale}/check-runs")
+            return self.api(path, *args)
+
+        with patch.dict(os.environ, GITHUB_SHA=self.base, GITHUB_REPOSITORY=REPO), \
+                patch.object(merge, "api", side_effect=api), patch.object(merge.time, "sleep"), \
+                patch.object(policy, "release", side_effect=[(1, 2, 3), (1, 2, 4)]):
+            merge.main()
+        self.assertNotEqual(stale, self.head)
+        self.assertEqual(self.merges, [self.head])
+
+    def test_shared_inputs(self):
+        for path in ("README.md", "docs/updates.md", "services/sonarr/compose.yml"):
+            self.assertFalse(merge.related(IMAGE, path))
+        for path in ("services/docker.env", "scripts/updates/policy.py", ".github/workflows/validate.yml",
+                     policy.LOCK, "services/glances/config.yml"):
+            self.assertTrue(merge.related(IMAGE, path))
+
     def test_home_patch_and_major(self):
         self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
-        self.assertIsNone(self.scan(version="2.0.0"))
+        with patch.dict(os.environ, GITHUB_STEP_SUMMARY="summary"):
+            self.assertIsNone(self.scan(version="2.0.0"))
+            self.assertIn("#1 — Held for review", Path("summary").read_text())
+            self.assertIn("not a stable patch or minor upgrade", Path("summary").read_text())
         self.assertEqual(self.scan(), IMAGE)
 
     def test_pending_checks_retried(self):
@@ -109,6 +199,6 @@ class ReleaseFlow(unittest.TestCase):
         self.assertIsNone(self.scan())
         self.assertEqual(self.scan(True, "arm64", "1.3.0"), policy.VPS_PATH)
 
-    def test_nix_lock_is_review_only(self):
+    def test_invalid_nix_lock_is_held(self):
         self.candidate("infra/flake.lock", json.dumps({"version": 7}))
         self.assertIsNone(self.scan(True))

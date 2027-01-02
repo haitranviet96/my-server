@@ -7,7 +7,7 @@ containers=(immich_server immich_machine_learning immich_postgres immich_redis)
 
 # Resolve only public image references. Paths and credentials are placeholders.
 export UPLOAD_LOCATION=/tmp/validation/uploads DB_DATA_LOCATION=/tmp/validation/db
-export DB_USERNAME=example DB_PASSWORD=example DB_DATABASE_NAME=example IMMICH_VERSION=release
+export DB_USERNAME=example DB_PASSWORD=example DB_DATABASE_NAME=example
 images=$(docker compose --env-file /dev/null -f "services/$1/compose.yml" config \
   --no-env-resolution --format json | jq -ce '[.services[] | {container_name, image}]')
 for container in "${containers[@]}"; do

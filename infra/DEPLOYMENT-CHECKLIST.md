@@ -2,6 +2,12 @@
 
 Before merging a home change, check which services the runner can restart.
 For a private app merge, use the [release rules](../docs/updates.md) instead.
+For an initial pin matching the recorded baseline, confirm the Renovate
+run summary reports no deployment and both release jobs were skipped.
+
+For app merges of paired Immich upgrades or NixOS lock revisions, confirm
+the plan reports `immich` or `lock` and skips both release jobs. Track the
+running versions separately until manual rollout or activation.
 
 ## Preview an ordinary push
 

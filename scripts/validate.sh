@@ -81,7 +81,7 @@ PY
 # Use inert interpolation values and skip optional local env files, which
 # may contain real credentials on the home server.
 export UPLOAD_LOCATION=/tmp/validation/uploads DB_DATA_LOCATION=/tmp/validation/db
-export DB_USERNAME=example DB_PASSWORD=example DB_DATABASE_NAME=example IMMICH_VERSION=release
+export DB_USERNAME=example DB_PASSWORD=example DB_DATABASE_NAME=example
 export HOME_TAILNET_IP=100.64.0.1 VPS_TAILNET_IP=100.64.0.2 VAULTWARDEN_ENV_FILE=/dev/null
 export KUMA_VERSION=2 VAULTWARDEN_VERSION=latest
 for file in infra/vps/images/compose.yml services/*/compose.yml services/*/docker-compose*.yml; do

@@ -22,9 +22,19 @@ def config(version):
 class VersionPolicy(unittest.TestCase):
     def test_project_policy(self):
         config = json.loads((ROOT / "renovate.json").read_text())
+        self.assertEqual(config["rebaseWhen"], "conflicted")
         self.assertIs(config["automerge"], False)
         self.assertIs(config["ignoreTests"], False)
-        self.assertNotIn("packageRules", config)
+        self.assertEqual(config["prConcurrentLimit"], 15)
+        pins, rule = config["packageRules"]
+        self.assertEqual(pins, {"matchUpdateTypes": ["pinDigest"], "prPriority": -10})
+        self.assertEqual(set(rule), {"matchPackageNames", "groupName", "minimumGroupSize"})
+        self.assertEqual(rule["minimumGroupSize"], 2)
+        manifest = (ROOT / "services/immich/compose.yml").read_text()
+        apps = re.findall(r"image: (ghcr.io/immich-app/immich-[a-z-]+):(v\d+\.\d+\.\d+)@", manifest)
+        self.assertEqual(len(apps), 2)
+        self.assertEqual(len({tag for _, tag in apps}), 1)
+        self.assertCountEqual(rule["matchPackageNames"], [name for name, _ in apps])
         for project in ("uptime-kuma", "vaultwarden"):
             self.assertNotIn(project, policy.PROJECTS)
             self.assertIn(f"services/{project}/**", config["ignorePaths"])
@@ -78,6 +88,42 @@ class VersionPolicy(unittest.TestCase):
         tag, digest = next(iter(policy.BASELINES.items()))
         self.assertEqual(policy.change(PATH, "    image: " + tag, "    image: " + tag + "@" + NEW),
                          (tag + "@" + digest, tag + "@" + NEW))
+
+    def test_pin_exception_is_narrow(self):
+        ref, digest = next(iter(policy.BASELINES.items()))
+        pin = ref + "@" + digest
+        for old, new, path in [(pin, pin, policy.VPS_PATH), (REF + OLD, REF + OLD, PATH),
+                               (pin, "other/image:latest@" + digest, PATH)]:
+            with self.assertRaises(ValueError):
+                policy.verify(old, new, path)
+        with patch.object(deploy, "prepare") as prepare:
+            deploy.deploy(None, PATH, pin, pin, None)
+            prepare.assert_not_called()
+
+    def test_immich_pair(self):
+        def images(tags):
+            return "".join(f"    image: {name}:v{tag}@sha256:{tag[0] * 32}{tag[2] * 32}\n"
+                           for name, tag in zip(sorted(policy.APPS), tags))
+
+        before = images(["4.0.1"] * 2)
+        with patch.object(policy, "release", side_effect=lambda pin, arch: tuple(
+                map(int, pin.split(":v")[1].split("@")[0].split(".")))):
+            for tags in [["4.1.0", "4.0.1"], ["4.1.0", "4.2.0"], ["5.1.0"] * 2]:
+                with self.assertRaises(ValueError):
+                    policy.verify(*policy.change(policy.IMMICH, before, images(tags)), policy.IMMICH)
+            pair = policy.change(policy.IMMICH, before, images(["4.1.0"] * 2))
+            self.assertEqual(policy.verify(*pair, policy.IMMICH), "immich")
+
+    def test_lock_revision_only(self):
+        before = (ROOT / policy.LOCK).read_text()
+        data = json.loads(before)
+        pin = data["nodes"]["nixpkgs"]["locked"]
+        pin.update(rev="a" * 40, narHash="sha256-" + "A" * 43 + "=", lastModified=pin["lastModified"] + 1)
+        change = policy.change(policy.LOCK, before, json.dumps(data))
+        self.assertEqual(policy.verify(*change, policy.LOCK), "lock")
+        pin["owner"] = "other"
+        with self.assertRaises(ValueError):
+            policy.change(policy.LOCK, before, json.dumps(data))
 
     def test_release_pairs(self):
         for version in ["2.3.5", "v2.4.0"]:
