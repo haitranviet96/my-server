@@ -21,6 +21,7 @@
             status_code: "{{ item.status }}"
             timeout: 8
           loop:
+            - { host: file, path: "/api/resources?source=Files&path=/", status: 401 }
             - { host: frigate, path: /api/config, status: 401 }
             - { host: home, path: /api/, status: 401 }
             - { host: image, path: /api/server/ping, status: 200 }

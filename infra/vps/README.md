@@ -40,6 +40,7 @@ Append `.haivita.top` to each name.
 | `image` | `/api/server/ping` | `200` |
 | `jellyfin` | `/health` | `200` |
 | `seerr` | `/api/v1/settings/public` | `200` |
+| `file` | `/api/resources?source=Files&path=/` | `401` without credentials |
 | `frigate` | `/api/config` | `401` without credentials |
 | `home` | `/api/` | `401` without credentials |
 | `vault` or an unknown name | `/alive` or `/` respectively | `404` |
@@ -71,7 +72,7 @@ application data in place.
    bash infra/vps/repair-live.sh
    ```
 
-3. Look for `PASS backup restore and seven-host proxy configuration`.
+3. Look for `PASS backup restore and eight-host proxy configuration`.
    The script requires a fresh restore receipt, tests routes from the VPS,
    and reloads VPS Caddy.
 4. [Verify the routes](#check-routes). On failure, inspect the private

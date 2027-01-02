@@ -23,6 +23,12 @@
 			header_up X-Forwarded-Proto https
 		}
 	}
+	@files host file.haivita.top
+	handle @files {
+		reverse_proxy filebrowser:8080 {
+			header_up X-Forwarded-Proto https
+		}
+	}
 	@photos host image.haivita.top
 	handle @photos {
 		reverse_proxy immich_server:2283 {
