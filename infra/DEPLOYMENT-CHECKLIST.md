@@ -9,6 +9,9 @@ For app merges of paired Immich upgrades or NixOS lock revisions, confirm
 the plan reports `immich` or `lock` and skips both release jobs. Track the
 running versions separately until manual rollout or activation.
 
+Changes to the [Vaultwarden environment](vps/README.md#update-vaultwarden-settings)
+require a separate operator playbook run. Verify sync after applying them.
+
 ## Preview an ordinary push
 
 Run from the repository root. The planner compares **committed changes**
@@ -32,7 +35,7 @@ One push can select several jobs.
 | `services` | Deploys the listed projects. Expect possible restarts. |
 | `video` | Checks Frigate recordings or Jellyfin playback hardware. |
 | `protected` | Checks Immich in place. |
-| `gateway` | Checks Seerr, Caddy, and local HTTPS routes together. |
+| `gateway` | Checks Seerr, home Caddy, local HTTPS and the dedicated gateway. |
 | `verify_host=true` | Compares NixOS system paths and checks kernel modules. |
 
 Empty service lists skip those jobs. Check the [service table](../README.md#how-i-manage-both-machines)
@@ -54,6 +57,15 @@ active, booted, and default paths against it, stopping at the first mismatch.
 2. Keep a known-good generation for rollback. Schedule any activation or
    reboot manually. The workflow does neither.
 3. Rerun the failed job for the intended revision after the paths match.
+
+### If you change the home proxies
+
+The runner compares both running Caddyfiles with the merged revision.
+Rebuild home Caddy manually after changing its baked-in configuration.
+The separate `vps-home-gateway` owns Tailscale port `9080`. The runner
+checks its binding and that a request from home gets `404`. Use the
+[VPS guide](vps/README.md#check-routes) to verify allowed requests from
+the VPS, repair the gateway or recreate a missing container.
 
 ### If you change File Browser Quantum
 

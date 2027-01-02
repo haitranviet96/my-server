@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 INVENTORY = json.loads((ROOT / "services/inventory.json").read_text())
+RENOVATE = json.loads((ROOT / "renovate.json").read_text())
 PROJECTS = set(INVENTORY["home"] + INVENTORY["manual"])
 BASELINES = json.loads(Path(__file__).with_name("baselines.json").read_text())
 VPS_PATH = "infra/vps/images/compose.yml"
@@ -20,9 +21,13 @@ EXTRA = {"frigate": "hwaccel.yml", "jellyfin": "transcode.yml",
          "immich": "docker-compose-pgadmin.yml", "caddy": "Dockerfile"}
 
 
+class ReviewRequired(ValueError):
+    """Policy decision safe to show on a pull request."""
+
+
 def require(ok, reason):
     if not ok:
-        raise ValueError(reason)
+        raise ReviewRequired(reason)
 
 
 def vps_pins(text):
@@ -82,6 +87,8 @@ def change(path, before, after):
     parts = path.split("/")
     require(len(parts) == 3 and parts[0] == "services" and parts[1] in PROJECTS, "unknown service")
     _, project, filename = parts
+    # Existing PRs can outlive a change to Renovate's scan scope.
+    require(f"services/{project}/**" not in RENOVATE["ignorePaths"], "service excluded from Renovate")
     require(filename in ("compose.yml", EXTRA.get(project)), "unsupported manifest")
     old, new = before.splitlines(True), after.splitlines(True)
     require(len(old) == len(new), "not an image-only diff")
@@ -97,7 +104,7 @@ def change(path, before, after):
                     "channel or variant change")
         ref = x[2] + (x[3] or "")
         digest = x[4][1:] if x[4] else BASELINES.get(ref)
-        require(digest and re.fullmatch(DIGEST, digest), "review initial pin without a baseline")
+        require(digest and re.fullmatch(DIGEST, digest), "no recorded baseline for this image. Compare the proposed digest with the running image before merging")
         pairs.add((ref + "@" + digest, y[2] + (y[3] or "") + y[4]))
     if path == IMMICH and any(a.split(":")[0] in APPS for a, _ in pairs):
         require(len(pairs) == 2 and {a.split(":")[0] for a, _ in pairs} == APPS,
@@ -174,7 +181,8 @@ def verify(old, new, path=None):
     require(old.split("@")[1] != new.split("@")[1], "unchanged artifact")
     arch = "arm64" if path == VPS_PATH else "amd64"
     start, end = release(old, arch), release(new, arch)
-    require(start[0] == end[0] and start < end, "not a stable patch or minor upgrade")
+    versions = " → ".join(".".join(map(str, v)) for v in (start, end))
+    require(start[0] == end[0] and start < end, f"{versions} is not a stable patch or minor upgrade")
     print(f"Confirmed {start} -> {end}")
     return "vps" if path == VPS_PATH else "home"
 

@@ -26,6 +26,44 @@ images or restarting containers.
 **`verify-live.sh` starts a real backup**, including retention pruning.
 Use `check_vps` for read-only verification.
 
+## Where settings live
+
+| Service | Configuration and recovery |
+| --- | --- |
+| Vaultwarden | [Encrypted environment](vaultwarden/config.env) and [Compose](compose.yml) supply the settings. Apply changes with the [operator playbook](#update-vaultwarden-settings). Restic backs up the deployed environment and vault data. |
+| Uptime Kuma | Edit monitors, notifications and status pages in the private dashboard. Restore the complete `uptime-kuma` directory, including `kuma.db` and `db-config.json`. |
+| VPS Caddy | [Routes](caddy/Caddyfile) and [bindings](compose.yml) live in Git. The [IPv6 helper](enable-ipv6.sh) renders the override. Restic excludes Caddy's Docker volumes. Allow for certificate issuance on a fresh host. |
+| Backups | The [job and timer](backup/) live in Git. Keep [recovery credentials](backup/README.md#recovery-credentials) on a second machine. |
+
+## Update Vaultwarden settings
+
+Only the home and MacBook operator keys can decrypt the [SOPS file](vaultwarden/config.env).
+Use the admin panel for diagnostics and user management. **Saving settings there
+creates `/data/config.json` and overrides the environment.** If that happens,
+review the overrides privately, transfer intentional changes to SOPS and
+preserve the old file outside the data directory before applying.
+
+1. From the repository root, edit with `sops infra/vps/vaultwarden/config.env`.
+   Keep literal values single-quoted, especially the admin token hash.
+   Compose fixes `DOMAIN` and `SIGNUPS_ALLOWED`. Omitted settings use the
+   application defaults. Review the encrypted diff and commit it.
+2. Use operator SSH access and the [installed release helper](#restricted-release-access).
+   Preview and then apply the reviewed settings. A push alone leaves the VPS unchanged.
+
+   ```bash
+   ansible-playbook -i infra/vps/inventory.yml infra/vps/vaultwarden.yml --check
+   ansible-playbook -i infra/vps/inventory.yml infra/vps/vaultwarden.yml
+   ```
+
+3. A changed environment briefly interrupts vault sync. The playbook requires
+   a recent verified backup, checks the current image, and recreates only
+   Vaultwarden. On failure it attempts to restore the previous file and container
+   configuration. Check vault login and sync. A second preview should report
+   `changed=0`. To undo a successful change, revert the encrypted settings
+   in Git and apply again.
+
+Never print the rendered Compose environment or place plaintext in Git.
+
 ## Check routes
 
 If the vault and status page work but home apps fail, check the link from
@@ -56,14 +94,26 @@ Append `.haivita.top` to each name.
   for certificate renewal. Only the final hop to Frigate on `8971` skips
   verification of its self-signed certificate.
 
+## Recreate a missing home gateway
+
+On the home host, confirm Tailscale is up, home Caddy is running and the
+`multimedia`, `tools` and `webserver` Docker networks exist. From the repo root
+run `bash infra/vps/create-gateway.sh`. It reuses the home Caddy image,
+copies the [gateway configuration](home-gateway.Caddyfile) and binds TCP
+`9080` only on the home Tailscale address. Docker rejects an existing name.
+
+[Check the routes](#check-routes) from the VPS. If a new gateway fails those
+checks, stop the new container and inspect its logs before retrying.
+For an existing gateway, use the repair procedure below.
+
 ## Repair the gateway and backup job
 
 **Expect a brief interruption to remote home traffic.** This repair runs
 a real backup and restarts the dedicated home gateway. It leaves DNS and
 application data in place.
 
-1. Confirm the stack and `vps-home-gateway` are running. Keep the optional
-   `services/caddy/tailnet.yml` binding off to avoid a port `9080` conflict.
+1. Confirm the stack and `vps-home-gateway` are running. If the gateway
+   is missing, [recreate it](#recreate-a-missing-home-gateway) first.
 2. From the NixOS checkout as the owner, run the repair. It needs SSH to
    `a1arm`, noninteractive privilege escalation there, and the cached
    Ansible Core version in [repair-live.sh](repair-live.sh).
@@ -140,6 +190,15 @@ console access available and verify Anbox and LXD connectivity afterward.
    ```bash
    ansible-playbook -i infra/vps/inventory.yml infra/vps/playbook.yml
    ```
+
+For **first activation on a replacement host**, restore the
+[application directories and vault environment](backup/README.md#replace-live-data)
+and verify the [release pins](images/compose.yml) support both databases.
+Confirm the old host is offline and the home gateway accepts the replacement
+VPS address. Append `-e vps_activate=true -e home_tailnet_ip=100.109.243.34`
+to the playbook command. Activation refuses an existing stack `.env`.
+If startup fails after writing it, inspect the stack before retrying.
+[Set up backups](backup/README.md#set-up-backups) and verify both apps.
 
 For **Anbox startup only**, append `--tags anbox_boot` to the command.
 The appliance daemon and NATS must already be healthy. The drop-ins wait

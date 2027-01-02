@@ -21,18 +21,11 @@ caddy validate --config caddy/Caddyfile --adapter caddyfile
 python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("preflight.py").read_text())'
 bash -n backup/backup.sh
 bash -n backup/probe.sh
-bash -n backup/kuma-snapshot.sh
-bash -n backup/kuma-rehearse.sh
-bash -n backup/vault-rehearse.sh
-bash -n backup/vault-arm.sh
-bash -n kuma/handoff.sh
-bash -n kuma/routes.sh
-bash -n cutover.sh
+bash -n create-gateway.sh
 bash -n enable-ipv6.sh
 bash -n verify-live.sh
 bash -n repair-live.sh
 ansible-playbook -i inventory.yml repair.yml --syntax-check
+ansible-playbook -i inventory.yml vaultwarden.yml --syntax-check
 caddy validate --config home-gateway.Caddyfile --adapter caddyfile
-docker compose -f kuma/compose.yml config --quiet
-caddy validate --config kuma/Caddyfile --adapter caddyfile
 ansible-playbook -i inventory.yml playbook.yml --syntax-check

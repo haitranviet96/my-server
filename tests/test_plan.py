@@ -30,6 +30,11 @@ class HomePlan(unittest.TestCase):
         }
         self.assertEqual(select(ROOT, changes), ([], False))
 
+    def test_gateway_config_only_selects_verification(self):
+        changes = {"infra/vps/home-gateway.Caddyfile"}
+        self.assertEqual(gateway_checks(ROOT, changes), ["vps-home-gateway"])
+        self.assertEqual(select(ROOT, changes), ([], False))
+
     def test_shared_settings_only_reach_consumers(self):
         changes = {"services/docker.env"}
         self.assertEqual(automatic(ROOT, changes), [
@@ -77,7 +82,7 @@ class WorkflowSafety(unittest.TestCase):
             *(f"services/{project}/**" for project in PROJECTS),
             "services/docker.env", "infra/**/*.nix", "infra/**/*.lock", "infra/**/*.conf",
             "infra/**/secrets.yaml", "infra/modules/recover-gateway.sh", "!infra/vps/**", "infra/vps/images/compose.yml",
-            "scripts/backup/gdrive-sync.sh",
+            "infra/vps/home-gateway.Caddyfile", "scripts/backup/gdrive-sync.sh",
         ])
 
     def test_home_queue_policy(self):
@@ -118,6 +123,7 @@ class WorkflowSafety(unittest.TestCase):
 
     def test_vps_routes_stay_off_home_containers(self):
         gateway = (ROOT / "services/caddy/Caddyfile").read_text()
+        self.assertNotIn(":9080", gateway)
         self.assertNotIn("reverse_proxy vaultwarden", gateway)
         self.assertNotIn("uptime-kuma:3001", gateway)
         self.assertIn("reverse_proxy 100.65.7.33:3001", gateway)

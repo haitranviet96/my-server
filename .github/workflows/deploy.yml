@@ -39,6 +39,7 @@ on:
       - 'infra/modules/recover-gateway.sh'
       - '!infra/vps/**'
       - 'infra/vps/images/compose.yml'
+      - 'infra/vps/home-gateway.Caddyfile'
       - 'scripts/backup/gdrive-sync.sh'
 
 permissions:

@@ -21,6 +21,9 @@ class ReleaseFlow(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.addCleanup(os.chdir, Path.cwd())
         os.chdir(temp.name)
+        # Keep simulated merge decisions in the fixture, away from the CI job summary.
+        self.enterContext(patch.dict(os.environ, GITHUB_STEP_SUMMARY="test-summary",
+                                    GITHUB_OUTPUT="test-output"))
         self.git("init", "-q", "-b", "main")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
@@ -35,11 +38,18 @@ class ReleaseFlow(unittest.TestCase):
         self.git("commit", "-qm", "base")
         self.base = self.git("rev-parse", "HEAD")
         self.merges = []
+        self.comments = []
 
     def git(self, *args):
         return subprocess.check_output(["git", *args], text=True, stderr=subprocess.PIPE).strip()
 
     def api(self, path, *args):
+        if path.startswith("issues/1/comments?"):
+            return self.comments
+        if path == "issues/1/comments":
+            self.assertEqual(args[:3], ("-X", "POST", "-f"))
+            self.comments.append(dict(id=12, user={"id": merge.BOT}, body=args[-1][5:]))
+            return {}
         if path.startswith("pulls?"):
             return [self.pr]
         if path == "pulls/1":
@@ -175,9 +185,21 @@ class ReleaseFlow(unittest.TestCase):
         self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))
         with patch.dict(os.environ, GITHUB_STEP_SUMMARY="summary"):
             self.assertIsNone(self.scan(version="2.0.0"))
+            self.assertIn("1.2.3 → 2.0.0", self.comments[0]["body"])
             self.assertIn("#1 — Held for review", Path("summary").read_text())
             self.assertIn("not a stable patch or minor upgrade", Path("summary").read_text())
         self.assertEqual(self.scan(), IMAGE)
+
+    def test_hold_comment_is_owned_and_reused(self):
+        self.comments.append(dict(id=11, user={"id": 1}, body=merge.MARKER))
+        with patch.object(merge, "api", side_effect=self.api) as api:
+            merge.comment(1, "missing version")
+            merge.comment(1, "missing version")
+            self.assertEqual(len(self.comments), 2)
+            api.side_effect = [self.comments, {}]
+            merge.comment(1, "missing baseline")
+            self.assertEqual(api.call_args.args[:3], ("issues/comments/12", "-X", "PATCH"))
+            self.assertIn("Missing baseline", api.call_args.args[-1])
 
     def test_pending_checks_retried(self):
         self.candidate(IMAGE, Path(IMAGE).read_text().replace("a" * 64, "b" * 64))

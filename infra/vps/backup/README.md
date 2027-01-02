@@ -77,7 +77,11 @@ restored directories or run a second vault writer.
    | `/srv/my-server/uptime-kuma` | `19002:19002` | `0700` |
    | `/etc/my-server/vaultwarden.env` | `root:root` | `0600` |
 
-4. Restart both apps. Test vault login, sync, and an attachment download.
+4. Compare the recovered environment with the [Git settings](../README.md#update-vaultwarden-settings)
+   privately. If the snapshot contains `vaultwarden/config.json`, preserve it
+   separately and reconcile its settings before starting Vaultwarden. Use the
+   reviewed SOPS environment for the target release. Recreate Vaultwarden to
+   load the environment, start Kuma and test vault login, sync and an attachment download.
    Check Kuma history and fresh monitor results.
 5. Keep the old copies until the tests pass. [Verify both apps](../README.md#check-both-apps)
    before resuming releases.

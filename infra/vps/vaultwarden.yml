@@ -1,0 +1,40 @@
+---
+- name: Apply Git-managed Vaultwarden settings
+  hosts: a1arm
+  gather_facts: false
+  vars:
+    ansible_pipelining: true
+    pins: "{{ (lookup('file', playbook_dir + '/images/compose.yml') | from_yaml).services }}"
+  tasks:
+    - name: Refuse settings saved by the admin panel
+      ansible.builtin.stat:
+        path: /srv/my-server/vaultwarden/config.json
+        get_checksum: false
+      become: true
+      register: override
+      failed_when: override.stat.exists
+
+    - name: Decrypt on the operator machine
+      ansible.builtin.command:
+        argv: [sops, decrypt, "{{ playbook_dir }}/vaultwarden/config.env"]
+      delegate_to: localhost
+      check_mode: false
+      changed_when: false
+      no_log: true
+      register: settings
+
+    - name: Validate settings and recreate only a changed vault
+      become: true
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -I
+          - -c
+          - "{{ lookup('file', playbook_dir + '/vaultwarden/apply.py') }}"
+          - "{{ pins.vaultwarden.image }}"
+          - "{{ 'preview' if ansible_check_mode else 'apply' }}"
+        stdin: "{{ settings.stdout }}"
+      check_mode: false
+      no_log: true
+      register: vault
+      changed_when: vault.stdout == 'changed'

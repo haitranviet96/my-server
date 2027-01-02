@@ -3,6 +3,10 @@ keys:
   - &macbook age127rqg853amy8xsyq39y239kjhctnrf886xg43lwshw2wz6pdg4wsf9j5ms     # macbook
   - &runner age1x3ctzh3kncwpueeh23r3nnn85k2rfdf0a029jgw6ju32kj5dc9qqy2gug5      # github-runner
 creation_rules:
+    - path_regex: '^infra/vps/vaultwarden/config[.]env$'
+      age:
+        - *mydinhdc
+        - *macbook
     - path_regex: '^services/immich/pgadmin[.]env$'
       age:
         - *macbook

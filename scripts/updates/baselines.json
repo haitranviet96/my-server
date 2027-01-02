@@ -2,7 +2,6 @@
   "ghcr.io/analogj/scrutiny:master-omnibus": "sha256:18689773150d6b8b53c94a435f40f7b6e946fd4a6d40b44c64fa2154a5b38941",
   "ghcr.io/blakeblackshear/frigate:stable": "sha256:8fb6d291e58e6ace8bf597a88090b54a4227f01f52573f3c7aec421e3de9821b",
   "ghcr.io/seerr-team/seerr:latest": "sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2",
-  "louislam/uptime-kuma:2": "sha256:7337368a77873f159435de9ef09567f68c31285ed5f951dec36256c4b267ee44",
   "lscr.io/linuxserver/bazarr:latest": "sha256:9a625883f054e722795affe5e3ca71057e6ed817ecdf99f4a99624346fcc509c",
   "lscr.io/linuxserver/jellyfin:latest": "sha256:3894d9eae88418d3cf9ac6349392d2c4dad818365a59565d19edc38098897044",
   "lscr.io/linuxserver/prowlarr:latest": "sha256:04be30163fbaf48d6aeee7b5893c9f6614ffbad6d853971df0d6dcdf01c7f104",

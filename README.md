@@ -111,7 +111,9 @@ checks both SQLite databases before pruning older copies.
   before Docker starts, so a missing drive can't silently redirect writes
   to the system SSD.
 - **[SOPS and age](.sops.yaml)** let me version encrypted settings alongside
-  the services that need them.
+  the services that need them. Only my operator keys decrypt
+  [Vaultwarden settings](infra/vps/README.md#update-vaultwarden-settings).
+  I apply them separately from automated image updates.
 - **[Renovate](docs/updates.md) and [GitHub Actions](.github/workflows/deploy.yml)**
   check image versions for each CPU architecture. The private app can merge
   multiple validated changes in a daily scan. Verified patch and minor
