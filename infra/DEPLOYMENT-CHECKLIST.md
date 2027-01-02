@@ -9,6 +9,9 @@ For app merges of paired Immich upgrades or NixOS lock revisions, confirm
 the plan reports `immich` or `lock` and skips both release jobs. Track the
 running versions separately until manual rollout or activation.
 
+Changes to the [Vaultwarden environment](vps/README.md#update-vaultwarden-settings)
+require a separate operator playbook run. Verify sync after applying them.
+
 ## Preview an ordinary push
 
 Run from the repository root. The planner compares **committed changes**

@@ -1,4 +1,4 @@
-"""Read-only checks before activating the migrated VPS services."""
+"""Read-only checks before activating the restored VPS services."""
 
 from contextlib import closing
 from ipaddress import ip_address, ip_network
@@ -11,18 +11,20 @@ import sys
 
 def check_database(path, query):
     if path.resolve() != path or (path.stat().st_uid, path.stat().st_gid) != (os.getuid(), os.getgid()):
-        sys.exit(f"Expected a migrated database owned by the application at {path}")
+        sys.exit(f"Expected a restored database owned by the application at {path}")
     with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
         if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
             sys.exit(f"SQLite integrity check failed for {path}")
         if not db.execute(query).fetchone():
-            sys.exit(f"Failed integrity or migration check for {path}")
+            sys.exit(f"Failed application data check for {path}")
 
 
 def preflight(home, vps, data=Path("/srv/my-server"), env=Path("/etc/my-server/vaultwarden.env")):
     tailnet = ip_network("100.64.0.0/10")
     if home == vps or any(ip_address(ip) not in tailnet for ip in (home, vps)):
         sys.exit("Expected two different Tailscale IPv4 addresses")
+    if os.path.lexists(data / "vaultwarden/config.json"):
+        sys.exit("Review Vaultwarden admin overrides before activating Git settings")
     info = env.lstat()
     if (not stat.S_ISREG(info.st_mode) or info.st_uid
             or stat.S_IMODE(info.st_mode) != 0o600 or not info.st_size):
@@ -52,7 +54,7 @@ def preflight(home, vps, data=Path("/srv/my-server"), env=Path("/etc/my-server/v
             check_database(directory / database, query)
             os._exit(0)
         if os.waitpid(pid, 0)[1] != 0:
-            sys.exit(f"Failed migration checks for {folder}")
+            sys.exit(f"Failed preflight checks for {folder}")
 
 
 if __name__ == "__main__":

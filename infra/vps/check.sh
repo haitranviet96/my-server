@@ -31,5 +31,6 @@ bash -n enable-ipv6.sh
 bash -n verify-live.sh
 bash -n repair-live.sh
 ansible-playbook -i inventory.yml repair.yml --syntax-check
+ansible-playbook -i inventory.yml vaultwarden.yml --syntax-check
 caddy validate --config home-gateway.Caddyfile --adapter caddyfile
 ansible-playbook -i inventory.yml playbook.yml --syntax-check

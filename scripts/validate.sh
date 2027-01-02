@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 # A forced add bypasses .gitignore. The shared defaults are public, and the
 # service files below must pass the SOPS checks before Compose loads anything.
 unexpected_env=$(git ls-files -- '*.env' ':(exclude)services/docker.env' \
+  ':(exclude)infra/vps/vaultwarden/config.env' \
   ':(exclude,glob)services/*/config.env' ':(exclude,glob)services/*/pgadmin.env')
 if [[ -n "$unexpected_env" ]]; then
   echo "Unexpected tracked .env file. Keep local environment files out of Git." >&2
@@ -34,6 +35,7 @@ age = re.compile(r"\bage1[a-z0-9]{58}\b")
 policy = Path(".sops.yaml").read_text()
 recipients = set(age.findall(policy))
 [macbook] = re.findall(r"&macbook\s+(age1[a-z0-9]{58})\b", policy)
+[home] = re.findall(r"&mydinhdc\s+(age1[a-z0-9]{58})\b", policy)
 [pgadmin_pgp] = re.findall(r"^ +pgp: '([a-fA-F0-9]{40})'$", policy, re.MULTILINE)
 
 def require(condition, path):
@@ -48,7 +50,9 @@ require(mac and ciphertext.fullmatch(mac[1]), host)
 for line in data.splitlines():
     require(ciphertext.fullmatch(line.partition(": ")[2]), host)
 
-for service in Path("services").iterdir():
+vault = Path("infra/vps/vaultwarden/config.env")
+require(vault.is_file() and not vault.is_symlink(), vault)
+for service in [vault.parent, *Path("services").iterdir()]:
     if service.name == "homepage" or not service.is_dir():
         continue
     for filename in ("config.env", "pgadmin.env"):
@@ -66,7 +70,12 @@ for service in Path("services").iterdir():
         require(ciphertext.fullmatch(fields.get("sops_mac", "")), path)
         values = [value for key, value in fields.items() if not key.startswith("sops_")]
         require(values and all(ciphertext.fullmatch(value) for value in values), path)
-        if path == Path("services/immich/pgadmin.env"):
+        if path == vault:
+            require(sorted(age.findall(text)) == sorted([home, macbook]), path)
+            require({fields.get(f"sops_age__list_{i}__map_recipient") for i in (0, 1)}
+                    == {home, macbook}, path)
+            require(all(fields.get(f"sops_age__list_{i}__map_enc") for i in (0, 1)), path)
+        elif path == Path("services/immich/pgadmin.env"):
             require(age.findall(text) == [macbook], path)
             require(fields.get("sops_age__list_0__map_recipient") == macbook, path)
             require(fields.get("sops_pgp__list_0__map_fp") == pgadmin_pgp, path)
